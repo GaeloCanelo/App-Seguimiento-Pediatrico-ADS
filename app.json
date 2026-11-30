@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "Seguimiento Pediátrico",
+    "slug": "app-seguimiento-pediatrico-ads",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "mx.ipn.escom.seguimientopediatrico"
+    },
+    "android": {
+      "package": "mx.ipn.escom.seguimientopediatrico",
+      "adaptiveIcon": {
+        "backgroundColor": "#2f6bff",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-sharing"
+    ]
+  }
+}
