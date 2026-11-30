@@ -1,0 +1,61 @@
+{
+  "meta": {
+    "source": "Figma - App Seguimiento Pediátrico ADS",
+    "fileKey": "pOGoZfZT8HhtPQP2PKVJ7E",
+    "fontFamily": "Inter"
+  },
+  "typography": {
+    "display": { "fontFamily": "Inter", "weight": 700, "size": 28, "lineHeight": 34, "letterSpacing": 0 },
+    "title": { "fontFamily": "Inter", "weight": 700, "size": 22, "lineHeight": 28, "letterSpacing": 0 },
+    "section": { "fontFamily": "Inter", "weight": 700, "size": 17, "lineHeight": 23, "letterSpacing": 0 },
+    "body": { "fontFamily": "Inter", "weight": 400, "size": 14, "lineHeight": 21, "letterSpacing": 0 },
+    "label": { "fontFamily": "Inter", "weight": 600, "size": 13, "lineHeight": 18, "letterSpacing": 0 },
+    "caption": { "fontFamily": "Inter", "weight": 400, "size": 11, "lineHeight": 16, "letterSpacing": 0 },
+    "nav": { "fontFamily": "Inter", "weight": 500, "size": 10, "lineHeight": 14, "letterSpacing": 0 }
+  },
+  "spacing": {
+    "space8": 8,
+    "space16": 16,
+    "space24": 24
+  },
+  "radius": {
+    "radius16": 16,
+    "radius22": 22
+  },
+  "themes": {
+    "light": {
+      "background": "#f5f8fd",
+      "surface": "#ffffff",
+      "soft": "#eaf1ff",
+      "primary": "#2f6bff",
+      "ink": "#1a314d",
+      "muted": "#596e86",
+      "white": "#ffffff",
+      "headerStart": "#2f6bff",
+      "headerEnd": "#204bc7",
+      "mint": "#ddf5ec",
+      "peach": "#ffe4db",
+      "peachInk": "#ba4b3b",
+      "lavender": "#ebe4ff",
+      "lavenderInk": "#6a50ce",
+      "amber": "#fff1c8"
+    },
+    "dark": {
+      "background": "#101a2b",
+      "surface": "#1b2a40",
+      "soft": "#293b58",
+      "primary": "#9cb9ff",
+      "ink": "#f2f6fd",
+      "muted": "#a8b8cd",
+      "white": "#ffffff",
+      "headerStart": "#173471",
+      "headerEnd": "#11234e",
+      "mint": "#173d38",
+      "peach": "#442d2b",
+      "peachInk": "#ffb19b",
+      "lavender": "#332d51",
+      "lavenderInk": "#c7b7ff",
+      "amber": "#463a22"
+    }
+  }
+}
