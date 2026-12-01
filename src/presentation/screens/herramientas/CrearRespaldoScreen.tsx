@@ -15,6 +15,7 @@ import {
   AdsIcon,
   AdsNotice,
 } from '../../components';
+import { LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import { useRespaldoViewModel } from '../../viewmodels/RespaldoViewModel';
@@ -47,7 +48,7 @@ export function CrearRespaldoScreen({ onBack, onFinalizado }: CrearRespaldoScree
               variant="soft"
               icon="lock"
               title="Contraseña obligatoria del respaldo"
-              body="La contraseña debe tener al menos 8 caracteres. Guárdala en un lugar seguro: no puede recuperarse si se olvida."
+              body="La contraseña debe tener al menos 8 caracteres e incluir letras y números. Guárdala en un lugar seguro: no puede recuperarse si se olvida."
             />
 
             <AdsCard style={styles.card}>
@@ -60,11 +61,12 @@ export function CrearRespaldoScreen({ onBack, onFinalizado }: CrearRespaldoScree
                 required
                 secureTextEntry
                 leftIcon="lock"
-                placeholder="Mínimo 8 caracteres"
+                placeholder="Mín. 8 caracteres (letra y número)"
+                maxLength={LIMITES_TEXTO.contrasena}
                 value={vm.contrasenaCrear}
                 onChangeText={vm.setContrasenaCrear}
                 error={vm.errorContrasenaCrear}
-                helperText="Se usará para derivar la llave de cifrado PBKDF2-SHA256."
+                helperText="Mínimo 8 caracteres con al menos una letra y un número."
                 editable={!vm.exportando}
                 testID="crear-respaldo-password"
               />
@@ -75,6 +77,7 @@ export function CrearRespaldoScreen({ onBack, onFinalizado }: CrearRespaldoScree
                 secureTextEntry
                 leftIcon="lock"
                 placeholder="Repite la contraseña"
+                maxLength={LIMITES_TEXTO.contrasena}
                 value={vm.confirmacionCrear}
                 onChangeText={vm.setConfirmacionCrear}
                 error={vm.errorConfirmacionCrear}

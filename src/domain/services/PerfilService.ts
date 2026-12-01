@@ -27,7 +27,7 @@ import {
   Parentesco,
   SexoInfante,
 } from '../models/types';
-import { ResultadoValidacion, validacionService } from './ValidacionService';
+import { LIMITES_TEXTO, ResultadoValidacion, validacionService } from './ValidacionService';
 
 export interface DatosCuidadorEntrada {
   nombreCompleto: string;
@@ -78,8 +78,12 @@ export class PerfilService {
   public validarDatosCuidador(datos: DatosCuidadorEntrada): ResultadoValidacion {
     const errores: Record<string, string> = {};
 
-    if (!datos.nombreCompleto.trim()) {
-      errores.nombreCompleto = 'El nombre completo del cuidador es obligatorio.';
+    const errorNombre = validacionService.validarNombrePersona(
+      datos.nombreCompleto,
+      'del cuidador'
+    );
+    if (errorNombre) {
+      errores.nombreCompleto = errorNombre;
     }
 
     if (!datos.parentesco || !PARENTESCOS_VALIDOS.includes(datos.parentesco)) {
@@ -101,8 +105,12 @@ export class PerfilService {
   public validarDatosInfante(datos: DatosInfanteEntrada): ResultadoValidacion {
     const errores: Record<string, string> = {};
 
-    if (!datos.nombreCompleto.trim()) {
-      errores.nombreCompleto = 'El nombre completo del infante es obligatorio.';
+    const errorNombre = validacionService.validarNombrePersona(
+      datos.nombreCompleto,
+      'del infante'
+    );
+    if (errorNombre) {
+      errores.nombreCompleto = errorNombre;
     }
 
     const errorFecha = validacionService.validarFechaNacimiento(datos.fechaNacimiento.trim());
@@ -112,6 +120,24 @@ export class PerfilService {
 
     if (!datos.sexo || !SEXOS_VALIDOS.includes(datos.sexo)) {
       errores.sexo = 'Selecciona el sexo del infante.';
+    }
+
+    const errorAlergias = validacionService.validarTextoOpcionalConLimite(
+      datos.alergias,
+      LIMITES_TEXTO.alergias,
+      'El campo de alergias'
+    );
+    if (errorAlergias) {
+      errores.alergias = errorAlergias;
+    }
+
+    const errorAntecedentes = validacionService.validarTextoOpcionalConLimite(
+      datos.antecedentesMedicos,
+      LIMITES_TEXTO.antecedentesMedicos,
+      'El campo de antecedentes médicos'
+    );
+    if (errorAntecedentes) {
+      errores.antecedentesMedicos = errorAntecedentes;
     }
 
     return {

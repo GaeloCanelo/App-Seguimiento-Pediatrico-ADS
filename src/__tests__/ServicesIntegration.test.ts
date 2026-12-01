@@ -28,11 +28,9 @@ jest.mock('expo-sqlite', () => ({
 
 jest.mock('expo-print', () => ({
   printToFileAsync: jest.fn(async () => {
-    mockFileStorage.set(
-      mockPrinterOutput.uri,
-      Buffer.from('%PDF-1.4\n%MockPDFContent\n', 'utf8').toString('base64')
-    );
-    return { uri: mockPrinterOutput.uri };
+    const base64 = Buffer.from('%PDF-1.4\n%MockPDFContent\n', 'utf8').toString('base64');
+    mockFileStorage.set(mockPrinterOutput.uri, base64);
+    return { uri: mockPrinterOutput.uri, base64 };
   }),
 }));
 
@@ -136,6 +134,7 @@ import { hitoService } from '../domain/services/HitoService';
 import { perfilService } from '../domain/services/PerfilService';
 import {
   LEYENDA_DESLINDE_MEDICO,
+  ReporteService,
   reporteService,
 } from '../domain/services/ReporteService';
 import {
@@ -145,6 +144,7 @@ import {
 } from '../domain/services/RespaldoService';
 import { vacunacionService } from '../domain/services/VacunacionService';
 import { hoyIso } from '../domain/services/ValidacionService';
+import { VacunacionViewModel } from '../presentation/viewmodels/VacunacionViewModel';
 
 function fechaHaceMeses(meses: number): string {
   const hoy = new Date();
@@ -215,19 +215,19 @@ describe('Integración de Servicios de Dominio (Perfiles, Crecimiento, Vacunas, 
     const editado = await perfilService.editarPerfil({
       idInfante: resumen1.infante.idInfante,
       infante: {
-        nombreCompleto: 'Sofía M. López',
+        nombreCompleto: 'Sofía Morales López',
         fechaNacimiento: fechaNac1,
         sexo: 'Femenino',
         alergias: 'Polen',
         antecedentesMedicos: 'Parto a término',
       },
       cuidador: {
-        nombreCompleto: 'María López H.',
+        nombreCompleto: 'María López Herrera',
         parentesco: 'Madre',
         telefonoContacto: '5587654321',
       },
     });
-    expect(editado.infante.nombreCompleto).toBe('Sofía M. López');
+    expect(editado.infante.nombreCompleto).toBe('Sofía Morales López');
     expect(editado.cuidador.telefonoContacto).toBe('5587654321');
 
     // Registra una medición para Sofía y luego elimina su perfil verificando cascada
@@ -528,6 +528,41 @@ describe('Integración de Servicios de Dominio (Perfiles, Crecimiento, Vacunas, 
     await expect(
       reporteService.descifrarPaqueteReporte(pdfConClave.archivoUri, 'ClaveIncorrecta')
     ).rejects.toThrow();
+
+    // Verifica que si expo-print devuelve base64 pero la URI temporal no es legible por File.exists (caso Expo Go), funciona igual
+    const reporteSoloBase64 = new ReporteService(
+      {
+        generar: async (datos) => ({
+          uri: 'file:///inaccesible/cache/Print/temp.pdf',
+          html: '<html><body>ok</body></html>',
+          base64: Buffer.from('%PDF-1.4\n%DirectBase64\n', 'utf8').toString('base64'),
+        }),
+      }
+    );
+    const pdfDirecto = await reporteSoloBase64.generarReporte({
+      idInfante,
+      modoRango: 'todo',
+      protegerConContrasena: false,
+    });
+    expect(pdfDirecto.archivoNombre.endsWith('.pdf')).toBe(true);
+    expect(pdfDirecto.tamanoBytes).toBeGreaterThan(0);
+
+    // Verifica advertencia de vacuna aplicada antes de la edad recomendada
+    const vmVac = new VacunacionViewModel();
+    expect(
+      vmVac.evaluarAdvertenciaEdadRecomendada({
+        fechaAplicacion: fechaHaceMeses(9),
+        fechaNacimientoInfante: fechaNac,
+        edadRecomendadaMeses: 2,
+      })
+    ).toContain('2 meses');
+    expect(
+      vmVac.evaluarAdvertenciaEdadRecomendada({
+        fechaAplicacion: fechaHaceMeses(6),
+        fechaNacimientoInfante: fechaNac,
+        edadRecomendadaMeses: 2,
+      })
+    ).toBeNull();
   });
 
   it('RespaldoService: exporta 7 tablas cifradas, rechaza archivo inválido y garantiza atomicidad ACID ante fallo en transacción', async () => {

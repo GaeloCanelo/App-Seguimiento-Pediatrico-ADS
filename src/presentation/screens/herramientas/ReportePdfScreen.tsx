@@ -28,7 +28,8 @@ import {
   LEYENDA_DESLINDE_MEDICO,
   ResultadoGeneracionReporte,
 } from '../../../domain/services/ReporteService';
-import { hoyIso } from '../../../domain/services/ValidacionService';
+import { hoyIso, LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import { useReporteViewModel } from '../../viewmodels/ReporteViewModel';
@@ -42,6 +43,10 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
   const { colors } = useAdsTheme();
   const vm = useReporteViewModel();
   const hoy = hoyIso();
+
+  useOnScreenFocus(() => {
+    void vm.refrescarResumen();
+  });
 
   const handleGenerar = async () => {
     const generado = await vm.generarReporte();
@@ -240,11 +245,12 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
                     required
                     secureTextEntry
                     leftIcon="lock"
-                    placeholder="Mínimo 8 caracteres"
+                    placeholder="Mín. 8 caracteres (letra y número)"
+                    maxLength={LIMITES_TEXTO.contrasena}
                     value={vm.contrasena}
                     onChangeText={vm.setContrasena}
                     error={vm.errorContrasena}
-                    helperText="Usa al menos 8 caracteres. Se solicitará para abrir el archivo."
+                    helperText="Mínimo 8 caracteres incluyendo al menos una letra y un número."
                     testID="reporte-password-input"
                   />
                   <AdsField
@@ -253,6 +259,7 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
                     secureTextEntry
                     leftIcon="lock"
                     placeholder="Repite la contraseña"
+                    maxLength={LIMITES_TEXTO.contrasena}
                     value={vm.confirmacionContrasena}
                     onChangeText={vm.setConfirmacionContrasena}
                     error={vm.errorConfirmacion}

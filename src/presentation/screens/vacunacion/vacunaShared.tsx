@@ -10,7 +10,7 @@ import {
 } from '../../components';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
-import { hoyIso } from '../../../domain/services/ValidacionService';
+import { hoyIso, LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import { formatearEdadRecomendada } from '../../viewmodels/VacunacionViewModel';
 
 export function VacunaEstadoBadge({ estado }: { estado: VacunaConRegistro['estado'] }) {
@@ -83,6 +83,7 @@ export interface VacunaFormFieldsProps {
   observaciones: string;
   onChangeObservaciones: (texto: string) => void;
   fechaNacimientoInfante?: string;
+  advertenciaEdad?: string | null;
   errorFecha?: string | null;
   errorGeneral?: string | null;
   disabled?: boolean;
@@ -98,6 +99,7 @@ export function VacunaFormFields({
   observaciones,
   onChangeObservaciones,
   fechaNacimientoInfante,
+  advertenciaEdad,
   errorFecha,
   errorGeneral,
   disabled = false,
@@ -106,6 +108,16 @@ export function VacunaFormFields({
     <>
       {errorGeneral ? (
         <AdsNotice variant="peach" icon="alert" title="Revisa la información" body={errorGeneral} />
+      ) : null}
+
+      {advertenciaEdad ? (
+        <AdsNotice
+          variant="amber"
+          icon="alert"
+          title="Aplicación antes de la edad recomendada"
+          body={advertenciaEdad}
+          testID="vacuna-advertencia-edad"
+        />
       ) : null}
 
       <AdsCard style={sharedStyles.formCard}>
@@ -127,6 +139,7 @@ export function VacunaFormFields({
           onChangeText={onChangeLote}
           placeholder="Ej. AB1234X"
           autoCapitalize="characters"
+          maxLength={LIMITES_TEXTO.loteVacuna}
           editable={!disabled}
           testID="vacuna-lote-input"
         />
@@ -136,6 +149,7 @@ export function VacunaFormFields({
           value={lugarAplicacion}
           onChangeText={onChangeLugar}
           placeholder="Ej. Centro de Salud / Brazo derecho"
+          maxLength={LIMITES_TEXTO.lugarVacuna}
           editable={!disabled}
           testID="vacuna-lugar-input"
         />
@@ -146,6 +160,7 @@ export function VacunaFormFields({
           onChangeText={onChangeObservaciones}
           placeholder="Reacciones leves, indicaciones médicas o notas"
           multiline
+          maxLength={LIMITES_TEXTO.observaciones}
           editable={!disabled}
           testID="vacuna-observaciones-input"
         />

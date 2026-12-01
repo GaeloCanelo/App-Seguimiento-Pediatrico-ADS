@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { Parentesco } from '../../../domain/models/types';
+import { LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsIcon } from '../../components/AdsIcon';
 import { useAdsTheme } from '../../theme/ThemeContext';
@@ -135,6 +136,8 @@ export function CrearPerfilCuidadorScreen({
             placeholder="Ej. María López Hernández"
             obligatorio
             autoCapitalize="words"
+            maxLength={LIMITES_TEXTO.nombreCompleto}
+            helperText="Solo letras y espacios (sin números ni símbolos)."
             error={errores.nombreCompleto || undefined}
           />
 

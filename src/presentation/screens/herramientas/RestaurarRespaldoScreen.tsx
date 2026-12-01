@@ -16,6 +16,7 @@ import {
   AdsNotice,
 } from '../../components';
 import { formatearTamanoArchivo } from '../../../data/files/GestorArchivos';
+import { LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import { useRespaldoViewModel } from '../../viewmodels/RespaldoViewModel';
@@ -121,6 +122,7 @@ export function RestaurarRespaldoScreen({
                 secureTextEntry
                 leftIcon="lock"
                 placeholder="Ingresa la contraseña del archivo"
+                maxLength={LIMITES_TEXTO.contrasena}
                 value={vm.contrasenaRestaurar}
                 onChangeText={vm.setContrasenaRestaurar}
                 error={vm.errorContrasenaRestaurar}

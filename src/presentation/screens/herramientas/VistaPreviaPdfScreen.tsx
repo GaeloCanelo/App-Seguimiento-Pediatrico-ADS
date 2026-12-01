@@ -26,6 +26,7 @@ import {
   reporteService,
   ResultadoGeneracionReporte,
 } from '../../../domain/services/ReporteService';
+import { LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsColors, AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 
@@ -407,6 +408,7 @@ export function VistaPreviaPdfScreen({
               required
               secureTextEntry
               leftIcon="lock"
+              maxLength={LIMITES_TEXTO.contrasena}
               value={passwordUnlock}
               onChangeText={(txt) => {
                 setPasswordUnlock(txt);

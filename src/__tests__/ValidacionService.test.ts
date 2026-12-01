@@ -1,6 +1,7 @@
 import {
   esFechaFutura,
   esFechaValidaIso,
+  fechaHaceCincoAniosIso,
   hoyIso,
   ValidacionService,
 } from '../domain/services/ValidacionService';
@@ -26,6 +27,7 @@ describe('ValidacionService', () => {
       expect(validacion.validarFechaNacimiento(hoyIso())).toBeNull();
       expect(validacion.validarFechaNacimiento(fechaRelativa(-2))).toBeNull();
       expect(validacion.validarFechaNacimiento(fechaRelativa(-5, 1))).toBeNull();
+      expect(validacion.validarFechaNacimiento(fechaHaceCincoAniosIso())).toBeNull();
     });
 
     it('rechaza fecha vacía o formato inválido', () => {
@@ -183,17 +185,51 @@ describe('ValidacionService', () => {
       expect(resPerimetroBajo.valido).toBe(true);
       expect(resPerimetroBajo.advertencias).toHaveLength(1);
     });
+
+    it('rechaza mediciones físicamente imposibles para 0 a 5 años', () => {
+      const res = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: '500',
+        tallaTexto: '1',
+        perimetroTexto: '200',
+      });
+      expect(res.valido).toBe(false);
+      expect(res.errores.pesoKg).toContain('0.5 y 45 kg');
+      expect(res.errores.tallaCm).toContain('30 y 150 cm');
+      expect(res.errores.perimetroCefalicoCm).toContain('20 y 70 cm');
+    });
   });
 
-  describe('contraseña de respaldo / reporte (>= 8 caracteres)', () => {
-    it('acepta contraseña de 8 o más caracteres y confirmación coincidente', () => {
+  describe('nombres de persona sin números ni símbolos', () => {
+    it('acepta nombres válidos con acentos y espacios', () => {
+      expect(validacion.validarNombrePersona('Sofía Martínez López')).toBeNull();
+      expect(validacion.validarNombrePersona('José Ángel Ñáñez')).toBeNull();
+    });
+
+    it('rechaza nombres con números, símbolos o demasiado cortos', () => {
+      expect(validacion.validarNombrePersona('Juan123')).not.toBeNull();
+      expect(validacion.validarNombrePersona('@@@')).not.toBeNull();
+      expect(validacion.validarNombrePersona('A')).not.toBeNull();
+      expect(validacion.validarNombrePersona('   ')).not.toBeNull();
+    });
+  });
+
+  describe('contraseña de respaldo / reporte (>= 8 caracteres, letra y número)', () => {
+    it('acepta contraseña de 8 o más caracteres con letra y número y confirmación coincidente', () => {
       expect(validacion.validarContrasenaRespaldo('Segura12')).toBeNull();
       expect(validacion.validarContrasenaRespaldo('Segura123', 'Segura123')).toBeNull();
     });
 
-    it('rechaza contraseña menor a 8 caracteres', () => {
+    it('rechaza contraseña menor a 8 caracteres o sin combinación de letra y número', () => {
       expect(validacion.validarContrasenaRespaldo('1234567')).toBe(
         'La contraseña debe tener al menos 8 caracteres.'
+      );
+      expect(validacion.validarContrasenaRespaldo('11111111')).toBe(
+        'La contraseña debe incluir al menos una letra y un número.'
+      );
+      expect(validacion.validarContrasenaRespaldo('abcdefgh')).toBe(
+        'La contraseña debe incluir al menos una letra y un número.'
       );
     });
 

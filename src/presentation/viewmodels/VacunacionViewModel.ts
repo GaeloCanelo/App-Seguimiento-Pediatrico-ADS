@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EstadoVacuna, Infante } from '../../domain/models/types';
+import { calcularEdadActual, EstadoVacuna, Infante } from '../../domain/models/types';
 import {
   AvanceVacunacion,
   ETAPAS_VACUNACION,
@@ -13,7 +13,7 @@ import {
   VacunaConRegistro,
   vacunacionService,
 } from '../../domain/services/VacunacionService';
-import { validacionService } from '../../domain/services/ValidacionService';
+import { esFechaValidaIso, validacionService } from '../../domain/services/ValidacionService';
 import { useActiveInfant } from '../context/ActiveInfantContext';
 
 export type FiltroEstadoVacunaUI = 'Todas' | 'Pendientes' | 'Aplicadas';
@@ -95,6 +95,31 @@ export class VacunacionViewModel {
       valido: Object.keys(errores).length === 0,
       errores,
     };
+  }
+
+  public evaluarAdvertenciaEdadRecomendada(params: {
+    fechaAplicacion: string;
+    fechaNacimientoInfante: string;
+    edadRecomendadaMeses: number;
+  }): string | null {
+    const fecha = params.fechaAplicacion.trim();
+    const nac = params.fechaNacimientoInfante.trim();
+    if (
+      params.edadRecomendadaMeses <= 0 ||
+      !esFechaValidaIso(fecha) ||
+      !esFechaValidaIso(nac) ||
+      fecha < nac
+    ) {
+      return null;
+    }
+
+    const edadEnAplicacion = calcularEdadActual(nac, new Date(`${fecha}T00:00:00`));
+    if (edadEnAplicacion.mesesTotales >= params.edadRecomendadaMeses) {
+      return null;
+    }
+
+    const edadRecomendadaTexto = formatearEdadRecomendada(params.edadRecomendadaMeses);
+    return `Esta vacuna se recomienda a partir de ${edadRecomendadaTexto}. En la fecha elegida el infante tiene ${edadEnAplicacion.etiqueta}.`;
   }
 }
 

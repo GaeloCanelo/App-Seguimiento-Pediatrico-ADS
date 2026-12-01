@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { HitoConRegistro } from '../../../domain/services/HitoService';
-import { hoyIso } from '../../../domain/services/ValidacionService';
+import { hoyIso, LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import {
   AdsCard,
   AdsDatePickerField,
@@ -116,6 +116,7 @@ export function HitoFormFields({
           onChangeText={onChangeObservaciones}
           placeholder="Contexto en que logró la habilidad o comentarios para consulta"
           multiline
+          maxLength={LIMITES_TEXTO.observaciones}
           editable={!disabled}
           testID="hito-observaciones-input"
         />

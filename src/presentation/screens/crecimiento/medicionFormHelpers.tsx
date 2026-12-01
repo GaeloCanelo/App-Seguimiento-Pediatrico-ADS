@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { hoyIso } from '../../../domain/services/ValidacionService';
+import { hoyIso, LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
 import { AdsCard } from '../../components/AdsCard';
 import { AdsDatePickerField } from '../../components/AdsDatePickerField';
 import { AdsField } from '../../components/AdsField';
@@ -95,9 +95,10 @@ export function MedicionFormFields({
           numeric
           unit="kg"
           leftIcon="scale"
+          maxLength={LIMITES_TEXTO.pesoTexto}
           editable={!disabled}
           error={errores.pesoKg || undefined}
-          helperText="Valor mayor a 0 con hasta 2 decimales."
+          helperText="Entre 0.5 y 45 kg (hasta 2 decimales)."
           testID="medicion-peso-input"
         />
 
@@ -110,9 +111,10 @@ export function MedicionFormFields({
           numeric
           unit="cm"
           leftIcon="ruler"
+          maxLength={LIMITES_TEXTO.tallaTexto}
           editable={!disabled}
           error={errores.tallaCm || undefined}
-          helperText="Medida en centímetros."
+          helperText="Entre 30 y 150 cm (hasta 2 decimales)."
           testID="medicion-talla-input"
         />
 
@@ -125,9 +127,10 @@ export function MedicionFormFields({
           numeric
           unit="cm"
           leftIcon="ruler"
+          maxLength={LIMITES_TEXTO.perimetroTexto}
           editable={!disabled}
           error={errores.perimetroCefalicoCm || undefined}
-          helperText="Circunferencia craneal en centímetros."
+          helperText="Entre 20 y 70 cm (hasta 2 decimales)."
           testID="medicion-perimetro-input"
         />
       </AdsCard>

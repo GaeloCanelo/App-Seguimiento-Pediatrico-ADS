@@ -17,6 +17,12 @@ import {
 } from 'react-native';
 import { Parentesco, SexoInfante } from '../../../domain/models/types';
 import { PerfilInfanteResumen } from '../../../domain/services/PerfilService';
+import {
+  fechaHaceCincoAniosIso,
+  hoyIso,
+  LIMITES_TEXTO,
+} from '../../../domain/services/ValidacionService';
+import { AdsDatePickerField } from '../../components/AdsDatePickerField';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsIcon } from '../../components/AdsIcon';
 import { useAdsTheme } from '../../theme/ThemeContext';
@@ -150,6 +156,12 @@ export function EditarPerfilScreen({
     if (valInfante.errores.sexo) {
       erroresCombinados.sexo = valInfante.errores.sexo;
     }
+    if (valInfante.errores.alergias) {
+      erroresCombinados.alergias = valInfante.errores.alergias;
+    }
+    if (valInfante.errores.antecedentesMedicos) {
+      erroresCombinados.antecedentesMedicos = valInfante.errores.antecedentesMedicos;
+    }
 
     if (Object.keys(erroresCombinados).length > 0) {
       setErrores(erroresCombinados);
@@ -242,6 +254,8 @@ export function EditarPerfilScreen({
             placeholder="Nombre completo del cuidador"
             obligatorio
             autoCapitalize="words"
+            maxLength={LIMITES_TEXTO.nombreCompleto}
+            helperText="Solo letras y espacios (sin números ni símbolos)."
             error={errores.cuidadorNombre || undefined}
           />
 
@@ -298,23 +312,27 @@ export function EditarPerfilScreen({
             placeholder="Nombre completo del infante"
             obligatorio
             autoCapitalize="words"
+            maxLength={LIMITES_TEXTO.nombreCompleto}
+            helperText="Solo letras y espacios (sin números ni símbolos)."
             error={errores.infanteNombre || undefined}
           />
 
-          <CampoFormulario
-            label="Fecha de nacimiento (AAAA-MM-DD)"
+          <AdsDatePickerField
+            label="Fecha de nacimiento"
             value={fechaNacimiento}
-            onChangeText={(text) => {
-              setFechaNacimiento(text);
+            onChange={(iso) => {
+              setFechaNacimiento(iso);
               if (errores.fechaNacimiento) {
                 setErrores((prev) => ({ ...prev, fechaNacimiento: '' }));
               }
             }}
-            placeholder="AAAA-MM-DD"
-            obligatorio
-            keyboardType="numbers-and-punctuation"
-            maxLength={10}
+            placeholder="Seleccionar fecha"
+            required
+            minDate={fechaHaceCincoAniosIso()}
+            maxDate={hoyIso()}
+            helperText="Rango permitido: de 0 a 5 años cumplidos."
             error={errores.fechaNacimiento || undefined}
+            testID="editar-infante-fecha-picker"
           />
 
           <SelectorOpciones
@@ -334,17 +352,31 @@ export function EditarPerfilScreen({
           <CampoFormulario
             label="Alergias (opcional)"
             value={alergias}
-            onChangeText={setAlergias}
+            onChangeText={(text) => {
+              setAlergias(text);
+              if (errores.alergias) {
+                setErrores((prev) => ({ ...prev, alergias: '' }));
+              }
+            }}
             placeholder="Alergias conocidas"
             multiline
+            maxLength={LIMITES_TEXTO.alergias}
+            error={errores.alergias || undefined}
           />
 
           <CampoFormulario
             label="Antecedentes médicos relevantes (opcional)"
             value={antecedentesMedicos}
-            onChangeText={setAntecedentesMedicos}
+            onChangeText={(text) => {
+              setAntecedentesMedicos(text);
+              if (errores.antecedentesMedicos) {
+                setErrores((prev) => ({ ...prev, antecedentesMedicos: '' }));
+              }
+            }}
             placeholder="Antecedentes médicos"
             multiline
+            maxLength={LIMITES_TEXTO.antecedentesMedicos}
+            error={errores.antecedentesMedicos || undefined}
           />
         </View>
 

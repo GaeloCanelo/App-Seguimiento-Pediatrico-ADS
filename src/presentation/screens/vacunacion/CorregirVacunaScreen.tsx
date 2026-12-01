@@ -64,6 +64,15 @@ export function CorregirVacunaScreen({
   const [errorFecha, setErrorFecha] = useState<string | null>(null);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [dialogoEliminarVisible, setDialogoEliminarVisible] = useState<boolean>(false);
+  const [dialogoEdadTempranaVisible, setDialogoEdadTempranaVisible] = useState<boolean>(false);
+
+  const advertenciaEdad = vacuna
+    ? vacunacionViewModel.evaluarAdvertenciaEdadRecomendada({
+        fechaAplicacion,
+        fechaNacimientoInfante: infanteActivo?.fechaNacimiento ?? '',
+        edadRecomendadaMeses: vacuna.edadRecomendadaMeses,
+      })
+    : null;
 
   useEffect(() => {
     if (vacuna && vacuna.idRegistroVacuna === idRegistroVacuna) {
@@ -94,6 +103,27 @@ export function CorregirVacunaScreen({
     };
   }, [idRegistroVacuna, obtenerDetalle, vacuna]);
 
+  const ejecutarGuardado = async () => {
+    if (!vacuna) {
+      return;
+    }
+    setDialogoEdadTempranaVisible(false);
+    try {
+      const actualizado = await corregirAplicacion({
+        idRegistroVacuna: vacuna.idRegistroVacuna,
+        fechaAplicacion,
+        lote,
+        lugarAplicacion,
+        observaciones,
+      });
+      onGuardado?.(actualizado);
+    } catch (err) {
+      setErrorGeneral(
+        err instanceof Error ? err.message : 'No se pudo actualizar el registro de vacunación.'
+      );
+    }
+  };
+
   const manejarGuardar = async () => {
     if (!vacuna) {
       return;
@@ -113,20 +143,12 @@ export function CorregirVacunaScreen({
     setErrorFecha(null);
     setErrorGeneral(null);
 
-    try {
-      const actualizado = await corregirAplicacion({
-        idRegistroVacuna: vacuna.idRegistroVacuna,
-        fechaAplicacion,
-        lote,
-        lugarAplicacion,
-        observaciones,
-      });
-      onGuardado?.(actualizado);
-    } catch (err) {
-      setErrorGeneral(
-        err instanceof Error ? err.message : 'No se pudo actualizar el registro de vacunación.'
-      );
+    if (advertenciaEdad) {
+      setDialogoEdadTempranaVisible(true);
+      return;
     }
+
+    await ejecutarGuardado();
   };
 
   const confirmarEliminacion = async () => {
@@ -186,6 +208,7 @@ export function CorregirVacunaScreen({
               observaciones={observaciones}
               onChangeObservaciones={setObservaciones}
               fechaNacimientoInfante={infanteActivo?.fechaNacimiento}
+              advertenciaEdad={advertenciaEdad}
               errorFecha={errorFecha}
               errorGeneral={errorGeneral}
               disabled={guardando}
@@ -243,6 +266,24 @@ export function CorregirVacunaScreen({
         onConfirm={() => void confirmarEliminacion()}
         onCancel={() => setDialogoEliminarVisible(false)}
         testID="vacuna-eliminar-dialog"
+      />
+
+      <AdsDialog
+        visible={dialogoEdadTempranaVisible}
+        variant="confirm"
+        icon="alert"
+        title="¿Guardar antes de la edad recomendada?"
+        message={
+          advertenciaEdad
+            ? `${advertenciaEdad}\n\n¿Deseas guardar los cambios con esta fecha de todos modos?`
+            : undefined
+        }
+        confirmLabel="Sí, guardar"
+        cancelLabel="Revisar fecha"
+        loading={guardando}
+        onConfirm={() => void ejecutarGuardado()}
+        onCancel={() => setDialogoEdadTempranaVisible(false)}
+        testID="vacuna-edad-temprana-dialog"
       />
     </KeyboardAvoidingView>
   );

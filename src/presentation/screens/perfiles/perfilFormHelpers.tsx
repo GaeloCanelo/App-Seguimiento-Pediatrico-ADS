@@ -66,10 +66,21 @@ export function CampoFormulario({
           },
         ]}
       />
-      {error ? (
-        <Text style={[AdsTypography.caption, { color: colors.danger }]}>{error}</Text>
-      ) : helperText ? (
-        <Text style={[AdsTypography.caption, { color: colors.muted }]}>{helperText}</Text>
+      {error || helperText || (typeof maxLength === 'number' && maxLength > 10) ? (
+        <View style={styles.footerRow}>
+          <View style={{ flex: 1 }}>
+            {error ? (
+              <Text style={[AdsTypography.caption, { color: colors.danger }]}>{error}</Text>
+            ) : helperText ? (
+              <Text style={[AdsTypography.caption, { color: colors.muted }]}>{helperText}</Text>
+            ) : null}
+          </View>
+          {typeof maxLength === 'number' && maxLength > 10 ? (
+            <Text style={[AdsTypography.caption, { color: colors.muted }]}>
+              {value.length}/{maxLength}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -192,6 +203,12 @@ export const perfilSharedStyles = StyleSheet.create({
 const styles = StyleSheet.create({
   fieldGroup: {
     gap: 6,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: AdsSpacing.sm,
   },
   input: {
     minHeight: AdsTouchTarget.minAndroid,

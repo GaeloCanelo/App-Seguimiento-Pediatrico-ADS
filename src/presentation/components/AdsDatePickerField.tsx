@@ -22,6 +22,7 @@ export interface AdsDatePickerFieldProps {
   required?: boolean;
   placeholder?: string;
   error?: string | null;
+  helperText?: string;
   minDate?: string; // ISO YYYY-MM-DD
   maxDate?: string; // ISO YYYY-MM-DD
   disabled?: boolean;
@@ -117,6 +118,7 @@ export function AdsDatePickerField({
   required = false,
   placeholder = 'Seleccionar fecha',
   error,
+  helperText,
   minDate,
   maxDate,
   disabled = false,
@@ -265,6 +267,8 @@ export function AdsDatePickerField({
         <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.danger }]}>
           {error}
         </Text>
+      ) : helperText ? (
+        <Text style={[styles.errorText, { color: colors.muted }]}>{helperText}</Text>
       ) : null}
 
       <Modal

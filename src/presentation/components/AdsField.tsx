@@ -21,6 +21,7 @@ export interface AdsFieldProps extends Omit<TextInputProps, 'style'> {
   numeric?: boolean;
   error?: string | null;
   helperText?: string;
+  showCounter?: boolean;
   leftIcon?: AdsIconName;
   rightAccessory?: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
@@ -38,6 +39,7 @@ export function AdsField({
   numeric = false,
   error,
   helperText,
+  showCounter,
   leftIcon,
   rightAccessory,
   containerStyle,
@@ -47,12 +49,20 @@ export function AdsField({
   onFocus,
   onBlur,
   multiline = false,
+  maxLength,
+  value,
+  secureTextEntry,
   ...rest
 }: AdsFieldProps) {
   const { colors } = useAdsTheme();
   const [focused, setFocused] = useState(false);
 
   const hasError = Boolean(error && error.trim().length > 0);
+  const mostrarContador =
+    typeof maxLength === 'number' &&
+    maxLength > 0 &&
+    (showCounter ?? (!numeric && !secureTextEntry));
+  const longitudActual = typeof value === 'string' ? value.length : 0;
   const borderColor = hasError
     ? colors.danger
     : focused
@@ -87,6 +97,9 @@ export function AdsField({
 
         <TextInput
           {...rest}
+          value={value}
+          maxLength={maxLength}
+          secureTextEntry={secureTextEntry}
           editable={editable}
           multiline={multiline}
           keyboardType={resolvedKeyboardType}
@@ -121,15 +134,26 @@ export function AdsField({
         {rightAccessory}
       </View>
 
-      {hasError ? (
-        <Text
-          accessibilityRole="alert"
-          style={[styles.feedbackText, { color: colors.danger }]}
-        >
-          {error}
-        </Text>
-      ) : helperText ? (
-        <Text style={[styles.feedbackText, { color: colors.muted }]}>{helperText}</Text>
+      {hasError || helperText || mostrarContador ? (
+        <View style={styles.footerRow}>
+          <View style={styles.footerMessageWrap}>
+            {hasError ? (
+              <Text
+                accessibilityRole="alert"
+                style={[styles.feedbackText, { color: colors.danger }]}
+              >
+                {error}
+              </Text>
+            ) : helperText ? (
+              <Text style={[styles.feedbackText, { color: colors.muted }]}>{helperText}</Text>
+            ) : null}
+          </View>
+          {mostrarContador ? (
+            <Text style={[styles.counterText, { color: colors.muted }]}>
+              {longitudActual}/{maxLength}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -164,5 +188,18 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     fontSize: 12,
     lineHeight: 17,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: AdsSpacing.sm,
+  },
+  footerMessageWrap: {
+    flex: 1,
+  },
+  counterText: {
+    ...AdsTypography.caption,
+    fontSize: 11,
   },
 });

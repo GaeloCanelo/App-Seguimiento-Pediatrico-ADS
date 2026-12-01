@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { VacunaConRegistro } from '../../../domain/services/VacunacionService';
 import { hoyIso } from '../../../domain/services/ValidacionService';
-import { AdsButton, AdsCard, AdsHeader, AdsNotice } from '../../components';
+import { AdsButton, AdsCard, AdsDialog, AdsHeader, AdsNotice } from '../../components';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsTypography } from '../../theme/tokens';
 import {
@@ -59,6 +59,15 @@ export function RegistrarVacunaScreen({
   const [observaciones, setObservaciones] = useState<string>('');
   const [errorFecha, setErrorFecha] = useState<string | null>(null);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [dialogoEdadTempranaVisible, setDialogoEdadTempranaVisible] = useState<boolean>(false);
+
+  const advertenciaEdad = vacuna
+    ? vacunacionViewModel.evaluarAdvertenciaEdadRecomendada({
+        fechaAplicacion,
+        fechaNacimientoInfante: infanteActivo?.fechaNacimiento ?? '',
+        edadRecomendadaMeses: vacuna.edadRecomendadaMeses,
+      })
+    : null;
 
   useEffect(() => {
     let mounted = true;
@@ -85,6 +94,27 @@ export function RegistrarVacunaScreen({
     };
   }, [idRegistroVacuna, obtenerDetalle, vacuna]);
 
+  const ejecutarGuardado = async () => {
+    if (!vacuna) {
+      return;
+    }
+    setDialogoEdadTempranaVisible(false);
+    try {
+      const actualizado = await registrarAplicacion({
+        idRegistroVacuna: vacuna.idRegistroVacuna,
+        fechaAplicacion,
+        lote,
+        lugarAplicacion,
+        observaciones,
+      });
+      onGuardado?.(actualizado);
+    } catch (err) {
+      setErrorGeneral(
+        err instanceof Error ? err.message : 'No fue posible registrar la aplicación.'
+      );
+    }
+  };
+
   const manejarGuardar = async () => {
     if (!vacuna) {
       return;
@@ -104,20 +134,12 @@ export function RegistrarVacunaScreen({
     setErrorFecha(null);
     setErrorGeneral(null);
 
-    try {
-      const actualizado = await registrarAplicacion({
-        idRegistroVacuna: vacuna.idRegistroVacuna,
-        fechaAplicacion,
-        lote,
-        lugarAplicacion,
-        observaciones,
-      });
-      onGuardado?.(actualizado);
-    } catch (err) {
-      setErrorGeneral(
-        err instanceof Error ? err.message : 'No fue posible registrar la aplicación.'
-      );
+    if (advertenciaEdad) {
+      setDialogoEdadTempranaVisible(true);
+      return;
     }
+
+    await ejecutarGuardado();
   };
 
   return (
@@ -167,6 +189,7 @@ export function RegistrarVacunaScreen({
               observaciones={observaciones}
               onChangeObservaciones={setObservaciones}
               fechaNacimientoInfante={infanteActivo?.fechaNacimiento}
+              advertenciaEdad={advertenciaEdad}
               errorFecha={errorFecha}
               errorGeneral={errorGeneral}
               disabled={guardando}
@@ -192,6 +215,24 @@ export function RegistrarVacunaScreen({
           </>
         )}
       </ScrollView>
+
+      <AdsDialog
+        visible={dialogoEdadTempranaVisible}
+        variant="confirm"
+        icon="alert"
+        title="¿Registrar antes de la edad recomendada?"
+        message={
+          advertenciaEdad
+            ? `${advertenciaEdad}\n\n¿Deseas guardar el registro con esta fecha de todos modos?`
+            : undefined
+        }
+        confirmLabel="Sí, guardar"
+        cancelLabel="Revisar fecha"
+        loading={guardando}
+        onConfirm={() => void ejecutarGuardado()}
+        onCancel={() => setDialogoEdadTempranaVisible(false)}
+        testID="vacuna-edad-temprana-dialog"
+      />
     </KeyboardAvoidingView>
   );
 }
