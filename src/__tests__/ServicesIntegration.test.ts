@@ -1,0 +1,656 @@
+const mockSecureStoreMap = new Map<string, string>();
+const mockFileStorage = new Map<string, string>();
+const mockPrinterOutput = { uri: 'file:///cache/print_temp_reporte.pdf' };
+let mockPickerResult: {
+  canceled: boolean;
+  assets?: Array<{ uri: string; name: string; size?: number; mimeType?: string }>;
+} = { canceled: true };
+
+import { InMemorySqliteDatabase } from './mocks/mockExpoEnvironment';
+
+const mockDb = new InMemorySqliteDatabase();
+
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+  isAvailableAsync: jest.fn(async () => true),
+  getItemAsync: jest.fn(async (key: string) => mockSecureStoreMap.get(key) ?? null),
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    mockSecureStoreMap.set(key, value);
+  }),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockSecureStoreMap.delete(key);
+  }),
+}));
+
+jest.mock('expo-sqlite', () => ({
+  openDatabaseAsync: jest.fn(async () => mockDb),
+}));
+
+jest.mock('expo-print', () => ({
+  printToFileAsync: jest.fn(async () => {
+    mockFileStorage.set(
+      mockPrinterOutput.uri,
+      Buffer.from('%PDF-1.4\n%MockPDFContent\n', 'utf8').toString('base64')
+    );
+    return { uri: mockPrinterOutput.uri };
+  }),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(async () => mockPickerResult),
+}));
+
+jest.mock('expo-file-system', () => {
+  class MockDirectory {
+    public uri: string;
+    constructor(base: MockDirectory | string, sub?: string) {
+      const baseUri = typeof base === 'string' ? base : base.uri;
+      this.uri = sub ? `${baseUri.replace(/\/$/, '')}/${sub}` : baseUri;
+    }
+    get exists(): boolean {
+      return true;
+    }
+    create(): void {}
+  }
+
+  class MockFile {
+    public uri: string;
+    public name: string;
+    constructor(base: MockDirectory | string, nombre?: string) {
+      if (typeof base === 'string') {
+        this.uri = base;
+        this.name = base.split('/').pop() || 'archivo';
+      } else {
+        this.uri = `${base.uri.replace(/\/$/, '')}/${nombre ?? 'archivo'}`;
+        this.name = nombre ?? 'archivo';
+      }
+    }
+    get exists(): boolean {
+      return mockFileStorage.has(this.uri);
+    }
+    get size(): number {
+      return mockFileStorage.get(this.uri)?.length ?? 0;
+    }
+    create(): void {
+      if (!mockFileStorage.has(this.uri)) {
+        mockFileStorage.set(this.uri, '');
+      }
+    }
+    async write(content: string, options?: { encoding?: 'utf8' | 'base64' }): Promise<void> {
+      if (options?.encoding === 'base64') {
+        mockFileStorage.set(this.uri, content);
+      } else {
+        mockFileStorage.set(this.uri, content);
+      }
+    }
+    async copy(dest: MockFile): Promise<void> {
+      const data = mockFileStorage.get(this.uri);
+      if (data === undefined) {
+        throw new Error('Archivo origen inexistente');
+      }
+      mockFileStorage.set(dest.uri, data);
+    }
+    async text(): Promise<string> {
+      const data = mockFileStorage.get(this.uri);
+      if (data === undefined) {
+        throw new Error('Archivo inexistente');
+      }
+      return data;
+    }
+    async base64(): Promise<string> {
+      const data = mockFileStorage.get(this.uri);
+      if (data === undefined) {
+        throw new Error('Archivo inexistente');
+      }
+      return data;
+    }
+    delete(): void {
+      mockFileStorage.delete(this.uri);
+    }
+    async canPreview(): Promise<boolean> {
+      return true;
+    }
+    async preview(): Promise<void> {}
+  }
+
+  return {
+    Directory: MockDirectory,
+    File: MockFile,
+    Paths: {
+      document: new MockDirectory('file:///documents'),
+      cache: new MockDirectory('file:///cache'),
+    },
+  };
+});
+
+import * as Print from 'expo-print';
+import { CATALOGO_HITOS_EDI, CATALOGO_VACUNAS_MEXICO } from '../data/database/catalogosData';
+import { DatabaseManager } from '../data/database/DatabaseManager';
+import { MedicionDuplicadaError, crecimientoService } from '../domain/services/CrecimientoService';
+import { hitoService } from '../domain/services/HitoService';
+import { perfilService } from '../domain/services/PerfilService';
+import {
+  LEYENDA_DESLINDE_MEDICO,
+  reporteService,
+} from '../domain/services/ReporteService';
+import {
+  RespaldoService,
+  TABLAS_RESPALDO,
+  respaldoService,
+} from '../domain/services/RespaldoService';
+import { vacunacionService } from '../domain/services/VacunacionService';
+import { hoyIso } from '../domain/services/ValidacionService';
+
+function fechaHaceMeses(meses: number): string {
+  const hoy = new Date();
+  const f = new Date(hoy.getFullYear(), hoy.getMonth() - meses, Math.min(hoy.getDate(), 28));
+  const y = f.getFullYear();
+  const m = String(f.getMonth() + 1).padStart(2, '0');
+  const d = String(f.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+describe('Integración de Servicios de Dominio (Perfiles, Crecimiento, Vacunas, Hitos, Reporte PDF, Respaldo ACID)', () => {
+  beforeEach(async () => {
+    mockDb.reset();
+    mockFileStorage.clear();
+    mockSecureStoreMap.clear();
+    mockPickerResult = { canceled: true };
+    jest.clearAllMocks();
+    await perfilService.inicializar();
+  });
+
+  it('PerfilService: crea primer perfil con catálogos iniciales, agrega hermano, edita, cambia activo y elimina en cascada', async () => {
+    const fechaNac1 = fechaHaceMeses(18);
+    const fechaNac2 = fechaHaceMeses(6);
+
+    const resumen1 = await perfilService.crearPrimerPerfil(
+      {
+        nombreCompleto: 'María López Hernández',
+        parentesco: 'Madre',
+        telefonoContacto: '5512345678',
+      },
+      {
+        nombreCompleto: 'Sofía Martínez López',
+        fechaNacimiento: fechaNac1,
+        sexo: 'Femenino',
+        alergias: 'Penicilina',
+        antecedentesMedicos: 'Ninguno relevante',
+      }
+    );
+
+    expect(resumen1.infante.activo).toBe(true);
+    expect(resumen1.cuidador.nombreCompleto).toBe('María López Hernández');
+    expect(resumen1.vacunacion.total).toBe(CATALOGO_VACUNAS_MEXICO.length);
+    expect(resumen1.vacunacion.completados).toBe(0);
+    expect(resumen1.hitos.total).toBe(CATALOGO_HITOS_EDI.length);
+    expect(resumen1.hitos.completados).toBe(0);
+
+    // Verifica que en SQLite los campos sensibles están cifrados con AES-256-GCM
+    expect(mockDb.state.CUIDADOR[0].nombreCompleto.startsWith('enc:v1:')).toBe(true);
+    expect(mockDb.state.INFANTE[0].nombreCompleto.startsWith('enc:v1:')).toBe(true);
+    expect(mockDb.state.INFANTE[0].alergias?.startsWith('enc:v1:')).toBe(true);
+
+    // Agrega un segundo infante reutilizando al cuidador existente
+    const resumen2 = await perfilService.agregarInfanteACuidadorExistente({
+      nombreCompleto: 'Mateo Martínez López',
+      fechaNacimiento: fechaNac2,
+      sexo: 'Masculino',
+      alergias: null,
+      antecedentesMedicos: null,
+    });
+    expect(resumen2.cuidador.idCuidador).toBe(resumen1.cuidador.idCuidador);
+    expect(resumen2.infante.activo).toBe(true);
+
+    const perfiles = await perfilService.listarPerfiles();
+    expect(perfiles).toHaveLength(2);
+
+    // Cambia activo a Sofía y edita sus datos
+    await perfilService.cambiarInfanteActivo(resumen1.infante.idInfante);
+    const editado = await perfilService.editarPerfil({
+      idInfante: resumen1.infante.idInfante,
+      infante: {
+        nombreCompleto: 'Sofía M. López',
+        fechaNacimiento: fechaNac1,
+        sexo: 'Femenino',
+        alergias: 'Polen',
+        antecedentesMedicos: 'Parto a término',
+      },
+      cuidador: {
+        nombreCompleto: 'María López H.',
+        parentesco: 'Madre',
+        telefonoContacto: '5587654321',
+      },
+    });
+    expect(editado.infante.nombreCompleto).toBe('Sofía M. López');
+    expect(editado.cuidador.telefonoContacto).toBe('5587654321');
+
+    // Registra una medición para Sofía y luego elimina su perfil verificando cascada
+    await crecimientoService.registrarMedicion({
+      idInfante: resumen1.infante.idInfante,
+      fechaNacimientoInfante: fechaNac1,
+      fechaMedicion: hoyIso(),
+      pesoTexto: '10.8',
+      tallaTexto: '81.5',
+      perimetroTexto: '47',
+    });
+    expect(mockDb.state.MEDICION_SOMATOMETRICA).toHaveLength(1);
+
+    const siguienteActivo = await perfilService.eliminarPerfilInfante(resumen1.infante.idInfante);
+    expect(siguienteActivo?.infante.idInfante).toBe(resumen2.infante.idInfante);
+    expect(mockDb.state.MEDICION_SOMATOMETRICA).toHaveLength(0);
+    expect(mockDb.state.REGISTRO_VACUNACION.every((r) => r.idInfante === resumen2.infante.idInfante)).toBe(
+      true
+    );
+
+    // Eliminar último perfil limpia también el cuidador huérfano
+    const sinPerfiles = await perfilService.eliminarPerfilInfante(resumen2.infante.idInfante);
+    expect(sinPerfiles).toBeNull();
+    expect(mockDb.state.CUIDADOR).toHaveLength(0);
+  });
+
+  it('CrecimientoService: registra, detecta duplicados, edita, filtra con RegistrosPorRango y arma serie gráfica', async () => {
+    const fechaNac = fechaHaceMeses(14);
+    const perfil = await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Carlos Ruiz', parentesco: 'Padre', telefonoContacto: null },
+      {
+        nombreCompleto: 'Lucía Ruiz',
+        fechaNacimiento: fechaNac,
+        sexo: 'Femenino',
+        alergias: null,
+        antecedentesMedicos: null,
+      }
+    );
+    const idInfante = perfil.infante.idInfante;
+    const f1 = fechaHaceMeses(8);
+    const f2 = fechaHaceMeses(2);
+    const f3 = hoyIso();
+
+    const r1 = await crecimientoService.registrarMedicion({
+      idInfante,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: f1,
+      pesoTexto: '7.5',
+      tallaTexto: '67',
+      perimetroTexto: '43.5',
+    });
+    expect(r1.advertencias).toEqual([]);
+
+    // Duplicado en la misma fecha lanza MedicionDuplicadaError
+    await expect(
+      crecimientoService.registrarMedicion({
+        idInfante,
+        fechaNacimientoInfante: fechaNac,
+        fechaMedicion: f1,
+        pesoTexto: '7.6',
+        tallaTexto: '67',
+        perimetroTexto: '43.5',
+      })
+    ).rejects.toBeInstanceOf(MedicionDuplicadaError);
+
+    const r2 = await crecimientoService.registrarMedicion({
+      idInfante,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: f2,
+      pesoTexto: '9.4',
+      tallaTexto: '75',
+      perimetroTexto: '46',
+    });
+    await crecimientoService.registrarMedicion({
+      idInfante,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: f3,
+      pesoTexto: '10.1',
+      tallaTexto: '78.2',
+      perimetroTexto: '47.1',
+    });
+
+    // Edición
+    const editada = await crecimientoService.editarMedicion({
+      idMedicion: r2.medicion.idMedicion,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: f2,
+      pesoTexto: '9.65',
+      tallaTexto: '75.5',
+      perimetroTexto: '46.2',
+    });
+    expect(editada.medicion.pesoKg).toBe(9.65);
+
+    // Historial filtrado por rango [f2, f3]
+    const filtradas = await crecimientoService.listarHistorial(idInfante, f2, f3);
+    expect(filtradas).toHaveLength(2);
+    expect(filtradas[0].fechaMedicion).toBe(f3);
+
+    // Serie gráfica cronológica ascendente
+    const serieTodo = await crecimientoService.obtenerSerieGrafica(idInfante, 'peso', 'todo');
+    expect(serieTodo.unidad).toBe('kg');
+    expect(serieTodo.puntos.map((p) => p.fechaMedicion)).toEqual([f1, f2, f3]);
+    expect(serieTodo.minValor).toBe(7.5);
+    expect(serieTodo.maxValor).toBe(10.1);
+
+    const serie3m = await crecimientoService.obtenerSerieGrafica(idInfante, 'talla', '3m');
+    expect(serie3m.unidad).toBe('cm');
+    expect(serie3m.puntos).toHaveLength(2);
+
+    await crecimientoService.eliminarMedicion(r1.medicion.idMedicion);
+    expect(await crecimientoService.listarHistorial(idInfante)).toHaveLength(2);
+  });
+
+  it('VacunacionService y HitoService: registran, bloquean duplicados, corrigen, revierten a Pendiente y calculan avance', async () => {
+    const fechaNac = fechaHaceMeses(12);
+    const perfil = await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Elena Gómez', parentesco: 'Madre', telefonoContacto: null },
+      {
+        nombreCompleto: 'Diego Gómez',
+        fechaNacimiento: fechaNac,
+        sexo: 'Masculino',
+        alergias: null,
+        antecedentesMedicos: null,
+      }
+    );
+    const idInfante = perfil.infante.idInfante;
+
+    // Vacunación
+    const esquema = await vacunacionService.listarEsquema(idInfante, '0–12 meses');
+    expect(esquema.length).toBeGreaterThan(0);
+    const primeraVacuna = esquema[0];
+
+    const aplicada = await vacunacionService.registrarAplicacion({
+      idRegistroVacuna: primeraVacuna.idRegistroVacuna,
+      fechaAplicacion: fechaNac,
+      lote: 'LOT-2026-A',
+      lugarAplicacion: 'Centro de Salud #3',
+      observaciones: 'Sin reacciones',
+      fechaNacimientoInfante: fechaNac,
+    });
+    expect(aplicada.estado).toBe('Aplicada');
+    expect(aplicada.lugarAplicacion).toBe('Centro de Salud #3');
+
+    // Bloquea duplicado si ya está Aplicada
+    await expect(
+      vacunacionService.registrarAplicacion({
+        idRegistroVacuna: primeraVacuna.idRegistroVacuna,
+        fechaAplicacion: hoyIso(),
+        fechaNacimientoInfante: fechaNac,
+      })
+    ).rejects.toThrow('Esta dosis ya fue registrada como aplicada');
+
+    const corregida = await vacunacionService.corregirAplicacion({
+      idRegistroVacuna: primeraVacuna.idRegistroVacuna,
+      fechaAplicacion: hoyIso(),
+      lote: 'LOT-2026-B',
+      lugarAplicacion: 'Hospital Infantil',
+      observaciones: 'Corregido lote',
+      fechaNacimientoInfante: fechaNac,
+    });
+    expect(corregida.lote).toBe('LOT-2026-B');
+
+    let avanceVac = await vacunacionService.calcularAvance(idInfante);
+    expect(avanceVac.completados).toBe(1);
+
+    const revertida = await vacunacionService.eliminarAplicacion(primeraVacuna.idRegistroVacuna);
+    expect(revertida.estado).toBe('Pendiente');
+    expect(revertida.fechaAplicacion).toBeNull();
+    avanceVac = await vacunacionService.calcularAvance(idInfante);
+    expect(avanceVac.completados).toBe(0);
+
+    // Hitos EDI
+    const hitosLenguaje = await hitoService.listarHitos(idInfante, 'Lenguaje', '0–3 meses');
+    expect(hitosLenguaje.length).toBeGreaterThanOrEqual(1);
+    const hito = hitosLenguaje[0];
+
+    const alcanzado = await hitoService.marcarCumplimiento({
+      idRegistroHito: hito.idRegistroHito,
+      fechaConsecucion: fechaHaceMeses(9),
+      observaciones: 'Emite arrullos',
+      fechaNacimientoInfante: fechaNac,
+    });
+    expect(alcanzado.estado).toBe('Alcanzado');
+
+    await expect(
+      hitoService.marcarCumplimiento({
+        idRegistroHito: hito.idRegistroHito,
+        fechaConsecucion: hoyIso(),
+        fechaNacimientoInfante: fechaNac,
+      })
+    ).rejects.toThrow('Este hito ya está marcado como alcanzado');
+
+    const hitoCorregido = await hitoService.corregirHito({
+      idRegistroHito: hito.idRegistroHito,
+      fechaConsecucion: hoyIso(),
+      observaciones: 'Nota actualizada',
+      fechaNacimientoInfante: fechaNac,
+    });
+    expect(hitoCorregido.observaciones).toBe('Nota actualizada');
+
+    let avanceHitos = await hitoService.calcularAvance(idInfante);
+    expect(avanceHitos.completados).toBe(1);
+
+    const desmarcado = await hitoService.desmarcarHito(hito.idRegistroHito);
+    expect(desmarcado.estado).toBe('Pendiente');
+    expect(desmarcado.fechaConsecucion).toBeNull();
+    avanceHitos = await hitoService.calcularAvance(idInfante);
+    expect(avanceHitos.completados).toBe(0);
+  });
+
+  it('ReporteService: valida rango, estado vacío E06, leyenda de deslinde, PDF estándar y cifrado .adspdf', async () => {
+    const fechaNac = fechaHaceMeses(10);
+    const perfil = await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Ana Torres', parentesco: 'Tutor', telefonoContacto: '5599887766' },
+      {
+        nombreCompleto: 'Valentina Torres',
+        fechaNacimiento: fechaNac,
+        sexo: 'Femenino',
+        alergias: null,
+        antecedentesMedicos: null,
+      }
+    );
+    const idInfante = perfil.infante.idInfante;
+
+    // Rango inválido (inicio > fin)
+    expect(reporteService.validarRangoFechas('rango', hoyIso(), fechaHaceMeses(2))).toBe(
+      'La fecha de inicio debe ser menor o igual a la fecha de fin.'
+    );
+
+    // Estado vacío E06 cuando no hay mediciones, vacunas aplicadas ni hitos alcanzados
+    await expect(
+      reporteService.generarReporte({
+        idInfante,
+        modoRango: 'todo',
+        protegerConContrasena: false,
+      })
+    ).rejects.toThrow(
+      'Aún no hay registros suficientes en el período seleccionado para generar el reporte.'
+    );
+
+    // Registra datos en dos fechas
+    const fechaAntigua = fechaHaceMeses(5);
+    const fechaReciente = hoyIso();
+    await crecimientoService.registrarMedicion({
+      idInfante,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: fechaAntigua,
+      pesoTexto: '6.8',
+      tallaTexto: '63',
+      perimetroTexto: '42',
+    });
+    await crecimientoService.registrarMedicion({
+      idInfante,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: fechaReciente,
+      pesoTexto: '8.9',
+      tallaTexto: '72',
+      perimetroTexto: '45',
+    });
+
+    // PDF sin contraseña acotado al rango reciente
+    const pdfSinClave = await reporteService.generarReporte({
+      idInfante,
+      modoRango: 'rango',
+      fechaInicio: fechaReciente,
+      fechaFin: fechaReciente,
+      protegerConContrasena: false,
+    });
+
+    expect(Print.printToFileAsync).toHaveBeenCalled();
+    expect(pdfSinClave.protegidoConContrasena).toBe(false);
+    expect(pdfSinClave.archivoNombre.endsWith('.pdf')).toBe(true);
+    expect(pdfSinClave.datos.totales.mediciones).toBe(1);
+    expect(pdfSinClave.datos.leyendaDeslinde).toBe(LEYENDA_DESLINDE_MEDICO);
+    expect(pdfSinClave.htmlPreview).toContain(LEYENDA_DESLINDE_MEDICO);
+    expect(pdfSinClave.htmlPreview).toContain('<svg');
+
+    // PDF protegido con contraseña (.adspdf)
+    const pdfConClave = await reporteService.generarReporte({
+      idInfante,
+      modoRango: 'todo',
+      protegerConContrasena: true,
+      contrasena: 'ReporteClave2026',
+      confirmacionContrasena: 'ReporteClave2026',
+    });
+
+    expect(pdfConClave.protegidoConContrasena).toBe(true);
+    expect(pdfConClave.archivoNombre.endsWith('.adspdf')).toBe(true);
+    expect(pdfConClave.datos.totales.mediciones).toBe(2);
+
+    const paquete = await reporteService.descifrarPaqueteReporte(
+      pdfConClave.archivoUri,
+      'ReporteClave2026'
+    );
+    expect(paquete.tipo).toBe('ADS-REPORTE-PDF-CIFRADO');
+    expect(paquete.infanteNombre).toBe('Valentina Torres');
+
+    await expect(
+      reporteService.descifrarPaqueteReporte(pdfConClave.archivoUri, 'ClaveIncorrecta')
+    ).rejects.toThrow();
+  });
+
+  it('RespaldoService: exporta 7 tablas cifradas, rechaza archivo inválido y garantiza atomicidad ACID ante fallo en transacción', async () => {
+    const fechaNac = fechaHaceMeses(20);
+    const perfil = await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Laura Díaz', parentesco: 'Madre', telefonoContacto: '5511223344' },
+      {
+        nombreCompleto: 'Emilio Díaz',
+        fechaNacimiento: fechaNac,
+        sexo: 'Masculino',
+        alergias: 'Ninguna',
+        antecedentesMedicos: null,
+      }
+    );
+    const idInfante = perfil.infante.idInfante;
+
+    await crecimientoService.registrarMedicion({
+      idInfante,
+      fechaNacimientoInfante: fechaNac,
+      fechaMedicion: hoyIso(),
+      pesoTexto: '11.4',
+      tallaTexto: '83',
+      perimetroTexto: '48',
+    });
+
+    const vacunas = await vacunacionService.listarEsquema(idInfante);
+    await vacunacionService.registrarAplicacion({
+      idRegistroVacuna: vacunas[0].idRegistroVacuna,
+      fechaAplicacion: fechaNac,
+      lote: 'BCG-99',
+      lugarAplicacion: 'Clínica Familiar',
+      observaciones: 'Aplicada al nacer',
+      fechaNacimientoInfante: fechaNac,
+    });
+
+    const exportado = await respaldoService.exportarRespaldo({
+      contrasena: 'RespaldoSeguro2026',
+      confirmacionContrasena: 'RespaldoSeguro2026',
+    });
+    expect(exportado.nombreArchivo.endsWith('.adsdb')).toBe(true);
+    expect(exportado.resumen.cuidadores).toBe(1);
+    expect(exportado.resumen.infantes).toBe(1);
+    expect(exportado.resumen.mediciones).toBe(1);
+    expect(exportado.resumen.vacunas).toBe(CATALOGO_VACUNAS_MEXICO.length);
+    expect(exportado.resumen.hitos).toBe(CATALOGO_HITOS_EDI.length);
+
+    // Validación de las 7 tablas dentro del paquete descifrado
+    const paquete = await respaldoService.validarYDescifrarRespaldo(
+      exportado.uri,
+      'RespaldoSeguro2026'
+    );
+    expect(Object.keys(paquete.tablas).sort()).toEqual([...TABLAS_RESPALDO].sort());
+
+    // Rechaza archivo inválido / corrupto
+    const uriInvalido = 'file:///documents/respaldos/corrupto.adsdb';
+    mockFileStorage.set(uriInvalido, '{"formato":"INVALIDO"}');
+    await expect(
+      respaldoService.validarYDescifrarRespaldo(uriInvalido, 'RespaldoSeguro2026')
+    ).rejects.toThrow();
+
+    // Rechaza paquete con tabla faltante
+    const servicio = new RespaldoService();
+    const { cifradoManager } = await import('../data/security/CifradoManager');
+    const incompleto = cifradoManager.cifrarConContrasena(
+      JSON.stringify({
+        formato: 'ADS-PEDIATRICO-RESPALDO-DATOS',
+        version: 1,
+        tablas: { CUIDADOR: [] },
+      }),
+      'RespaldoSeguro2026'
+    );
+    const uriIncompleto = 'file:///documents/respaldos/incompleto.adsdb';
+    mockFileStorage.set(uriIncompleto, incompleto);
+    await expect(
+      servicio.restaurarRespaldo({ uri: uriIncompleto, contrasena: 'RespaldoSeguro2026' })
+    ).rejects.toThrow(
+      'El archivo de respaldo está incompleto o contiene una estructura de tablas inválida.'
+    );
+
+    // Crea datos distintos en la BD actual y simula fallo en medio de la transacción de restauración
+    await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Cuidador Nuevo', parentesco: 'Padre', telefonoContacto: null },
+      {
+        nombreCompleto: 'Infante Actual',
+        fechaNacimiento: fechaHaceMeses(4),
+        sexo: 'Femenino',
+        alergias: null,
+        antecedentesMedicos: null,
+      }
+    );
+    const infantesAntesDeFallo = mockDb.state.INFANTE.length;
+    expect(infantesAntesDeFallo).toBe(2);
+
+    // Provocar fallo en medio de la transacción al insertar MEDICION_SOMATOMETRICA
+    mockDb.failNextInsertOnTable = 'MEDICION_SOMATOMETRICA';
+    await expect(
+      respaldoService.restaurarRespaldo({
+        uri: exportado.uri,
+        contrasena: 'RespaldoSeguro2026',
+      })
+    ).rejects.toThrow('Fallo simulado al insertar MEDICION_SOMATOMETRICA.');
+
+    // Rollback ACID: los 2 infantes y demás tablas previos permanecen intactos
+    expect(mockDb.state.INFANTE).toHaveLength(2);
+    expect(mockDb.state.MEDICION_SOMATOMETRICA).toHaveLength(1);
+
+    // Restauración completa exitosa reemplaza la BD al estado del respaldo (1 infante: Emilio Díaz)
+    const restaurado = await respaldoService.restaurarRespaldo({
+      uri: exportado.uri,
+      contrasena: 'RespaldoSeguro2026',
+    });
+    expect(restaurado.resumen.infantes).toBe(1);
+    expect(mockDb.state.INFANTE).toHaveLength(1);
+    const rvRestaurado = mockDb.state.REGISTRO_VACUNACION.find((r) => r.estado === 'Aplicada');
+    expect(rvRestaurado?.lugarAplicacion?.startsWith('enc:v1:')).toBe(true);
+    expect(rvRestaurado?.observaciones?.startsWith('enc:v1:')).toBe(true);
+    const activo = await perfilService.obtenerResumenActivo();
+    expect(activo?.infante.nombreCompleto).toBe('Emilio Díaz');
+    expect(activo?.vacunacion.completados).toBe(1);
+    const vacunasRestauradas = await vacunacionService.listarEsquema(activo!.infante.idInfante, 'Todas', 'Aplicada');
+    expect(vacunasRestauradas[0].lugarAplicacion).toBe('Clínica Familiar');
+    expect(vacunasRestauradas[0].observaciones).toBe('Aplicada al nacer');
+
+    await DatabaseManager.obtenerInstancia().cerrar();
+  });
+});
