@@ -25,6 +25,7 @@ import {
   AdsNotice,
   AdsProgressBar,
 } from '../../components';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTouchTarget, AdsTypography } from '../../theme/tokens';
 import {
@@ -64,6 +65,10 @@ export function HitosScreen({
     error,
     recargar,
   } = useHitosViewModel();
+
+  useOnScreenFocus(() => {
+    void recargar();
+  });
 
   const [selectorEtapaVisible, setSelectorEtapaVisible] = useState(false);
 

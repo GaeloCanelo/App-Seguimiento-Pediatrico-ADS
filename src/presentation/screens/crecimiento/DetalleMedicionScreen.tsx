@@ -19,6 +19,7 @@ import { AdsDialog } from '../../components/AdsDialog';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsIcon } from '../../components/AdsIcon';
 import { AdsNotice } from '../../components/AdsNotice';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -53,7 +54,12 @@ export function DetalleMedicionScreen({
     validarFormulario,
     obtenerMedicion,
     eliminarMedicion,
+    cargarDatos,
   } = useCrecimientoViewModel();
+
+  useOnScreenFocus(() => {
+    void cargarDatos();
+  });
 
   const idObjetivo = idMedicion ?? medicionProp?.idMedicion;
   const medicionEnLista = useMemo(

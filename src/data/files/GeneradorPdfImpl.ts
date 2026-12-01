@@ -606,11 +606,13 @@ export class GeneradorPdfImpl implements GeneradorPdf {
       html,
       width: 612,
       height: 792,
+      base64: true,
     });
 
     return {
       uri: resultado.uri,
       html,
+      base64: resultado.base64,
     };
   }
 }

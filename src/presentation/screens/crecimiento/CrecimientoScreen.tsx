@@ -23,6 +23,7 @@ import { AdsHeader } from '../../components/AdsHeader';
 import { AdsIcon } from '../../components/AdsIcon';
 import { AdsNotice } from '../../components/AdsNotice';
 import { GrowthChart } from '../../components/GrowthChart';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTouchTarget, AdsTypography } from '../../theme/tokens';
 import {
@@ -71,6 +72,10 @@ export function CrecimientoScreen({
     limpiarFiltros,
     cargarDatos,
   } = useCrecimientoViewModel();
+
+  useOnScreenFocus(() => {
+    void cargarDatos();
+  });
 
   const [activeTab, setActiveTab] = useState<CrecimientoTab>(initialTab);
   const [rangoInicioDraft, setRangoInicioDraft] = useState(fechaInicioFiltro);

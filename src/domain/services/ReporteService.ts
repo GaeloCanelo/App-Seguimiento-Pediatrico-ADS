@@ -88,6 +88,7 @@ export interface DatosReporte {
 export interface ResultadoPdfCompilado {
   uri: string;
   html: string;
+  base64?: string;
 }
 
 export interface GeneradorPdf {
@@ -443,11 +444,17 @@ export class ReporteService {
 
     if (!opciones.protegerConContrasena) {
       const nombrePdf = `${baseNombre}.pdf`;
-      const guardado = await this.archivos.copiarADocumentos(
-        compilado.uri,
-        nombrePdf,
-        'reportes'
-      );
+      const guardado = compilado.base64
+        ? await this.archivos.guardarBase64EnDocumentos(
+            nombrePdf,
+            compilado.base64,
+            'reportes'
+          )
+        : await this.archivos.copiarADocumentos(
+            compilado.uri,
+            nombrePdf,
+            'reportes'
+          );
       this.archivos.eliminarSiExiste(compilado.uri);
 
       return {
@@ -463,7 +470,8 @@ export class ReporteService {
       };
     }
 
-    const pdfBase64 = await this.archivos.leerBase64(compilado.uri);
+    const pdfBase64 =
+      compilado.base64 || (await this.archivos.leerBase64(compilado.uri));
     this.archivos.eliminarSiExiste(compilado.uri);
 
     const paquete: PaqueteReporteCifrado = {

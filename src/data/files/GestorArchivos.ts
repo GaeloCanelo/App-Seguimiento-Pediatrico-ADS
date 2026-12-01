@@ -107,11 +107,12 @@ export class GestorArchivos {
     const destino = new File(dir, nombreArchivo);
     destino.create({ intermediates: true, overwrite: true });
     await destino.write(contenidoBase64, { encoding: 'base64' });
+    const estimado = Math.floor((contenidoBase64.replace(/=+$/, '').length * 3) / 4);
 
     return {
       uri: destino.uri,
       nombre: destino.name || nombreArchivo,
-      tamanoBytes: destino.size ?? 0,
+      tamanoBytes: destino.size && destino.size > 0 ? destino.size : estimado,
     };
   }
 
@@ -124,11 +125,12 @@ export class GestorArchivos {
     const destino = new File(dir, nombreArchivo);
     destino.create({ intermediates: true, overwrite: true });
     await destino.write(contenidoBase64, { encoding: 'base64' });
+    const estimado = Math.floor((contenidoBase64.replace(/=+$/, '').length * 3) / 4);
 
     return {
       uri: destino.uri,
       nombre: destino.name || nombreArchivo,
-      tamanoBytes: destino.size ?? 0,
+      tamanoBytes: destino.size && destino.size > 0 ? destino.size : estimado,
     };
   }
 

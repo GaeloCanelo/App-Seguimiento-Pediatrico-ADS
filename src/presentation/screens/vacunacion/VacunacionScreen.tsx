@@ -22,6 +22,7 @@ import {
   AdsNotice,
   AdsProgressBar,
 } from '../../components';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -59,6 +60,10 @@ export function VacunacionScreen({
     error,
     recargar,
   } = useVacunacionViewModel();
+
+  useOnScreenFocus(() => {
+    void recargar();
+  });
 
   if (!infanteActivo) {
     return (

@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { HitoConRegistro } from '../../../domain/services/HitoService';
 import { AdsButton, AdsCard, AdsHeader, AdsNotice } from '../../components';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import { AVISO_CATALOGO_EDI, useHitosViewModel } from '../../viewmodels/HitosViewModel';
@@ -39,7 +40,11 @@ export function DetalleHitoScreen({
   onCorregir,
 }: DetalleHitoScreenProps) {
   const { colors } = useAdsTheme();
-  const { infanteActivo, hitosCompletos, obtenerDetalle } = useHitosViewModel();
+  const { infanteActivo, hitosCompletos, obtenerDetalle, recargar } = useHitosViewModel();
+
+  useOnScreenFocus(() => {
+    void recargar();
+  });
 
   const enLista = hitosCompletos.find((item) => item.idRegistroHito === idRegistroHito);
   const [hito, setHito] = useState<HitoConRegistro | null>(enLista ?? hitoInicial ?? null);

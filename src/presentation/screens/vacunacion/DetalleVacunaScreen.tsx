@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { VacunaConRegistro } from '../../../domain/services/VacunacionService';
 import { AdsButton, AdsCard, AdsHeader, AdsNotice } from '../../components';
+import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -42,7 +43,11 @@ export function DetalleVacunaScreen({
   onCorregir,
 }: DetalleVacunaScreenProps) {
   const { colors } = useAdsTheme();
-  const { infanteActivo, esquemaCompleto, obtenerDetalle } = useVacunacionViewModel();
+  const { infanteActivo, esquemaCompleto, obtenerDetalle, recargar } = useVacunacionViewModel();
+
+  useOnScreenFocus(() => {
+    void recargar();
+  });
 
   const enLista = esquemaCompleto.find((item) => item.idRegistroVacuna === idRegistroVacuna);
   const [vacuna, setVacuna] = useState<VacunaConRegistro | null>(enLista ?? vacunaInicial ?? null);
