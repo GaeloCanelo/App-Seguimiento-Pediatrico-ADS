@@ -5,6 +5,7 @@
  */
 
 import * as SQLite from 'expo-sqlite';
+import { CatalogoSeeder } from '../../data/database/CatalogoSeeder';
 import { DatabaseManager } from '../../data/database/DatabaseManager';
 import {
   ArchivoSeleccionado,
@@ -26,7 +27,7 @@ import {
   SexoInfante,
   Vacuna,
 } from '../models/types';
-import { validacionService } from './ValidacionService';
+import { esFechaValidaIso, validacionService } from './ValidacionService';
 
 export const FORMATO_PAQUETE_RESPALDO = 'ADS-PEDIATRICO-RESPALDO-DATOS';
 export const EXTENSION_RESPALDO = '.adsdb';
@@ -171,9 +172,11 @@ function validarEstructuraPaquete(raw: unknown): PaqueteDatosRespaldo {
     if (
       !esObjeto(c) ||
       !esEnteroPositivo(c.idCuidador) ||
+      cuidadorIds.has(c.idCuidador) ||
       !esTextoNoVacio(c.nombreCompleto) ||
-      !PARENTESCOS_VALIDOS.has(String(c.parentesco)) ||
-      !esTextoONulo(c.telefonoContacto ?? null)
+      typeof c.parentesco !== 'string' ||
+      !PARENTESCOS_VALIDOS.has(c.parentesco) ||
+      !esTextoONulo(c.telefonoContacto === undefined ? null : c.telefonoContacto)
     ) {
       throw new Error('Los datos de cuidadores en el respaldo son inválidos.');
     }
@@ -181,40 +184,67 @@ function validarEstructuraPaquete(raw: unknown): PaqueteDatosRespaldo {
   }
 
   const infanteIds = new Set<number>();
+  let infantesActivos = 0;
   for (const inf of tablas.INFANTE) {
     if (
       !esObjeto(inf) ||
       !esEnteroPositivo(inf.idInfante) ||
+      infanteIds.has(inf.idInfante) ||
       !esEnteroPositivo(inf.idCuidador) ||
       !cuidadorIds.has(inf.idCuidador) ||
       !esTextoNoVacio(inf.nombreCompleto) ||
       !esTextoNoVacio(inf.fechaNacimiento) ||
-      !SEXOS_VALIDOS.has(String(inf.sexo)) ||
-      !esTextoONulo(inf.alergias ?? null) ||
-      !esTextoONulo(inf.antecedentesMedicos ?? null) ||
+      !esFechaValidaIso(inf.fechaNacimiento.trim()) ||
+      typeof inf.sexo !== 'string' ||
+      !SEXOS_VALIDOS.has(inf.sexo) ||
+      !esTextoONulo(inf.alergias === undefined ? null : inf.alergias) ||
+      !esTextoONulo(inf.antecedentesMedicos === undefined ? null : inf.antecedentesMedicos) ||
       (inf.activo !== 0 && inf.activo !== 1)
     ) {
       throw new Error('Los datos de infantes en el respaldo son inválidos o inconsistentes.');
     }
+    if (inf.activo === 1) {
+      infantesActivos++;
+    }
     infanteIds.add(inf.idInfante);
   }
 
+  if (infantesActivos > 1) {
+    throw new Error('Los datos de infantes en el respaldo contienen más de un perfil activo.');
+  }
+  if (tablas.INFANTE.length > 0 && infantesActivos === 0) {
+    tablas.INFANTE[0].activo = 1;
+  }
+
+  const medicionIds = new Set<number>();
+  const medicionFechasPorInfante = new Set<string>();
   for (const m of tablas.MEDICION_SOMATOMETRICA) {
     if (
       !esObjeto(m) ||
       !esEnteroPositivo(m.idMedicion) ||
+      medicionIds.has(m.idMedicion) ||
       !esEnteroPositivo(m.idInfante) ||
       !infanteIds.has(m.idInfante) ||
       !esTextoNoVacio(m.fechaMedicion) ||
+      !esFechaValidaIso(m.fechaMedicion.trim()) ||
       typeof m.pesoKg !== 'number' ||
+      !Number.isFinite(m.pesoKg) ||
       m.pesoKg <= 0 ||
       typeof m.tallaCm !== 'number' ||
+      !Number.isFinite(m.tallaCm) ||
       m.tallaCm <= 0 ||
       typeof m.perimetroCefalicoCm !== 'number' ||
+      !Number.isFinite(m.perimetroCefalicoCm) ||
       m.perimetroCefalicoCm <= 0
     ) {
       throw new Error('Los registros somatométricos del respaldo presentan datos dañados.');
     }
+    const claveMedicion = `${m.idInfante}::${m.fechaMedicion.trim()}`;
+    if (medicionFechasPorInfante.has(claveMedicion)) {
+      throw new Error('Los registros somatométricos del respaldo contienen fechas duplicadas.');
+    }
+    medicionIds.add(m.idMedicion);
+    medicionFechasPorInfante.add(claveMedicion);
   }
 
   const vacunaIds = new Set<number>();
@@ -222,34 +252,49 @@ function validarEstructuraPaquete(raw: unknown): PaqueteDatosRespaldo {
     if (
       !esObjeto(v) ||
       !esEnteroPositivo(v.idVacuna) ||
+      vacunaIds.has(v.idVacuna) ||
       !esTextoNoVacio(v.nombreVacuna) ||
       !esEnteroPositivo(v.numeroDosis) ||
       typeof v.edadRecomendadaMeses !== 'number' ||
       !Number.isInteger(v.edadRecomendadaMeses) ||
       v.edadRecomendadaMeses < 0 ||
       !esTextoNoVacio(v.etapaEtiqueta) ||
-      !esTextoONulo(v.descripcion ?? null)
+      !esTextoONulo(v.descripcion === undefined ? null : v.descripcion)
     ) {
       throw new Error('El catálogo de vacunas del respaldo está dañado.');
     }
     vacunaIds.add(v.idVacuna);
   }
 
+  const registroVacunaIds = new Set<number>();
+  const registroVacunaClaves = new Set<string>();
   for (const rv of tablas.REGISTRO_VACUNACION) {
     if (
       !esObjeto(rv) ||
       !esEnteroPositivo(rv.idRegistroVacuna) ||
+      registroVacunaIds.has(rv.idRegistroVacuna) ||
       !esEnteroPositivo(rv.idInfante) ||
       !infanteIds.has(rv.idInfante) ||
       !esEnteroPositivo(rv.idVacuna) ||
       !vacunaIds.has(rv.idVacuna) ||
-      !ESTADOS_VACUNA_VALIDOS.has(String(rv.estado)) ||
-      !esTextoONulo(rv.fechaAplicacion ?? null) ||
+      typeof rv.estado !== 'string' ||
+      !ESTADOS_VACUNA_VALIDOS.has(rv.estado) ||
+      !esTextoONulo(rv.fechaAplicacion === undefined ? null : rv.fechaAplicacion) ||
+      !esTextoONulo(rv.lote === undefined ? null : rv.lote) ||
+      !esTextoONulo(rv.lugarAplicacion === undefined ? null : rv.lugarAplicacion) ||
+      !esTextoONulo(rv.observaciones === undefined ? null : rv.observaciones) ||
       (rv.estado === 'Pendiente' && rv.fechaAplicacion !== null) ||
-      (rv.estado === 'Aplicada' && !esTextoNoVacio(rv.fechaAplicacion))
+      (rv.estado === 'Aplicada' &&
+        (!esTextoNoVacio(rv.fechaAplicacion) || !esFechaValidaIso(rv.fechaAplicacion.trim())))
     ) {
       throw new Error('Los registros de vacunación del respaldo son inválidos.');
     }
+    const claveRv = `${rv.idInfante}::${rv.idVacuna}`;
+    if (registroVacunaClaves.has(claveRv)) {
+      throw new Error('Los registros de vacunación del respaldo contienen dosis duplicadas.');
+    }
+    registroVacunaIds.add(rv.idRegistroVacuna);
+    registroVacunaClaves.add(claveRv);
   }
 
   const hitoIds = new Set<number>();
@@ -257,7 +302,9 @@ function validarEstructuraPaquete(raw: unknown): PaqueteDatosRespaldo {
     if (
       !esObjeto(h) ||
       !esEnteroPositivo(h.idHito) ||
-      !CATEGORIAS_HITO_VALIDAS.has(String(h.categoria)) ||
+      hitoIds.has(h.idHito) ||
+      typeof h.categoria !== 'string' ||
+      !CATEGORIAS_HITO_VALIDAS.has(h.categoria) ||
       !esTextoNoVacio(h.rangoEdadEtapa) ||
       !esTextoNoVacio(h.descripcionHabilidad)
     ) {
@@ -266,21 +313,33 @@ function validarEstructuraPaquete(raw: unknown): PaqueteDatosRespaldo {
     hitoIds.add(h.idHito);
   }
 
+  const registroHitoIds = new Set<number>();
+  const registroHitoClaves = new Set<string>();
   for (const rh of tablas.REGISTRO_HITO) {
     if (
       !esObjeto(rh) ||
       !esEnteroPositivo(rh.idRegistroHito) ||
+      registroHitoIds.has(rh.idRegistroHito) ||
       !esEnteroPositivo(rh.idInfante) ||
       !infanteIds.has(rh.idInfante) ||
       !esEnteroPositivo(rh.idHito) ||
       !hitoIds.has(rh.idHito) ||
-      !ESTADOS_HITO_VALIDOS.has(String(rh.estado)) ||
-      !esTextoONulo(rh.fechaConsecucion ?? null) ||
+      typeof rh.estado !== 'string' ||
+      !ESTADOS_HITO_VALIDOS.has(rh.estado) ||
+      !esTextoONulo(rh.fechaConsecucion === undefined ? null : rh.fechaConsecucion) ||
+      !esTextoONulo(rh.observaciones === undefined ? null : rh.observaciones) ||
       (rh.estado === 'Pendiente' && rh.fechaConsecucion !== null) ||
-      (rh.estado === 'Alcanzado' && !esTextoNoVacio(rh.fechaConsecucion))
+      (rh.estado === 'Alcanzado' &&
+        (!esTextoNoVacio(rh.fechaConsecucion) || !esFechaValidaIso(rh.fechaConsecucion.trim())))
     ) {
       throw new Error('Los registros de hitos del respaldo son inválidos.');
     }
+    const claveRh = `${rh.idInfante}::${rh.idHito}`;
+    if (registroHitoClaves.has(claveRh)) {
+      throw new Error('Los registros de hitos del respaldo contienen registros duplicados.');
+    }
+    registroHitoIds.add(rh.idRegistroHito);
+    registroHitoClaves.add(claveRh);
   }
 
   return {
@@ -654,6 +713,10 @@ export class RespaldoService {
             ]
           );
         }
+
+        // Asegura que catálogos normativos estén completos y existan registros pendientes para respaldos antiguos/parciales
+        await CatalogoSeeder.asegurarCatalogosPrecargados(db);
+        await CatalogoSeeder.asegurarRegistrosPendientesParaInfantes(db);
       }
     );
 

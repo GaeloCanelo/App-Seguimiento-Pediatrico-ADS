@@ -11,7 +11,7 @@ import {
   hitoRepository,
 } from '../../data/repositories/HitoRepository';
 import { CategoriaHito, EstadoHito } from '../models/types';
-import { validacionService } from './ValidacionService';
+import { LIMITES_TEXTO, validacionService } from './ValidacionService';
 
 export type { HitoConRegistro } from '../../data/repositories/HitoRepository';
 
@@ -102,49 +102,40 @@ export class HitoService {
   }
 
   public async marcarCumplimiento(params: MarcarHitoParams): Promise<HitoConRegistro> {
+    return this.aplicarActualizacion('marcar', params);
+  }
+
+  public async corregirHito(params: MarcarHitoParams): Promise<HitoConRegistro> {
+    return this.aplicarActualizacion('corregir', params);
+  }
+
+  private async aplicarActualizacion(
+    modo: 'marcar' | 'corregir',
+    params: MarcarHitoParams
+  ): Promise<HitoConRegistro> {
     const fechaLimpia = params.fechaConsecucion.trim();
+    if (params.observaciones) {
+      const errorObs = validacionService.validarTextoOpcionalConLimite(
+        params.observaciones,
+        LIMITES_TEXTO.observaciones,
+        'Las observaciones'
+      );
+      if (errorObs) {
+        throw new Error(errorObs);
+      }
+    }
 
     return DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (db) => {
       const actual = await this.hitos.obtenerPorRegistroId(params.idRegistroHito, db);
       if (!actual) {
         throw new Error('No se encontró el hito del desarrollo seleccionado.');
       }
-      if (actual.estado === 'Alcanzado') {
+      if (modo === 'marcar' && actual.estado === 'Alcanzado') {
         throw new Error(
           'Este hito ya está marcado como alcanzado. Utiliza "Corregir" si deseas modificar la fecha o la nota.'
         );
       }
-
-      const fechaNac = await this.resolverFechaNacimiento(
-        actual.idInfante,
-        params.fechaNacimientoInfante,
-        db
-      );
-      const errorFecha = validacionService.validarFechaEvento(fechaLimpia, fechaNac);
-      if (errorFecha) {
-        throw new Error(errorFecha);
-      }
-
-      return this.hitos.marcarCumplimiento(
-        params.idRegistroHito,
-        {
-          fechaConsecucion: fechaLimpia,
-          observaciones: params.observaciones,
-        },
-        db
-      );
-    });
-  }
-
-  public async corregirHito(params: MarcarHitoParams): Promise<HitoConRegistro> {
-    const fechaLimpia = params.fechaConsecucion.trim();
-
-    return DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (db) => {
-      const actual = await this.hitos.obtenerPorRegistroId(params.idRegistroHito, db);
-      if (!actual) {
-        throw new Error('No se encontró el hito del desarrollo seleccionado.');
-      }
-      if (actual.estado !== 'Alcanzado') {
+      if (modo === 'corregir' && actual.estado !== 'Alcanzado') {
         throw new Error('Solo se pueden corregir hitos que ya fueron marcados como alcanzados.');
       }
 
@@ -158,14 +149,14 @@ export class HitoService {
         throw new Error(errorFecha);
       }
 
-      return this.hitos.corregirHito(
-        params.idRegistroHito,
-        {
-          fechaConsecucion: fechaLimpia,
-          observaciones: params.observaciones,
-        },
-        db
-      );
+      const payload = {
+        fechaConsecucion: fechaLimpia,
+        observaciones: params.observaciones,
+      };
+
+      return modo === 'marcar'
+        ? this.hitos.marcarCumplimiento(params.idRegistroHito, payload, db)
+        : this.hitos.corregirHito(params.idRegistroHito, payload, db);
     });
   }
 
@@ -210,8 +201,9 @@ export class HitoService {
     fechaNacimientoExplicita: string | undefined,
     db: Awaited<ReturnType<DatabaseManager['abrir']>>
   ): Promise<string> {
-    if (fechaNacimientoExplicita) {
-      return fechaNacimientoExplicita;
+    const explicita = fechaNacimientoExplicita?.trim();
+    if (explicita) {
+      return explicita;
     }
     const infante = await this.infantes.obtenerPorId(idInfante, db);
     if (!infante) {

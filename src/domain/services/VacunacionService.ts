@@ -12,7 +12,7 @@ import {
   vacunaRepository,
 } from '../../data/repositories/VacunaRepository';
 import { EstadoVacuna } from '../models/types';
-import { validacionService } from './ValidacionService';
+import { LIMITES_TEXTO, validacionService } from './ValidacionService';
 
 export type { VacunaConRegistro } from '../../data/repositories/VacunaRepository';
 
@@ -69,51 +69,35 @@ export class VacunacionService {
   }
 
   public async registrarAplicacion(params: RegistrarAplicacionParams): Promise<VacunaConRegistro> {
+    return this.aplicarActualizacion('registrar', params);
+  }
+
+  public async corregirAplicacion(params: RegistrarAplicacionParams): Promise<VacunaConRegistro> {
+    return this.aplicarActualizacion('corregir', params);
+  }
+
+  private async aplicarActualizacion(
+    modo: 'registrar' | 'corregir',
+    params: RegistrarAplicacionParams
+  ): Promise<VacunaConRegistro> {
     const fechaLimpia = params.fechaAplicacion.trim();
+    this.validarTextosOpcionales(params);
 
     return DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (db) => {
       const actual = await this.vacunas.obtenerPorRegistroId(params.idRegistroVacuna, db);
       if (!actual) {
-        throw new Error('No se encontró la dosis de vacunación seleccionada.');
+        throw new Error(
+          modo === 'registrar'
+            ? 'No se encontró la dosis de vacunación seleccionada.'
+            : 'No se encontró el registro de vacunación seleccionado.'
+        );
       }
-      if (actual.estado === 'Aplicada') {
+      if (modo === 'registrar' && actual.estado === 'Aplicada') {
         throw new Error(
           'Esta dosis ya fue registrada como aplicada. Si necesitas cambiar un dato, utiliza "Corregir".'
         );
       }
-
-      const fechaNac = await this.resolverFechaNacimiento(
-        actual.idInfante,
-        params.fechaNacimientoInfante,
-        db
-      );
-      const errorFecha = validacionService.validarFechaEvento(fechaLimpia, fechaNac);
-      if (errorFecha) {
-        throw new Error(errorFecha);
-      }
-
-      return this.vacunas.registrarAplicacion(
-        params.idRegistroVacuna,
-        {
-          fechaAplicacion: fechaLimpia,
-          lote: params.lote,
-          lugarAplicacion: params.lugarAplicacion,
-          observaciones: params.observaciones,
-        },
-        db
-      );
-    });
-  }
-
-  public async corregirAplicacion(params: RegistrarAplicacionParams): Promise<VacunaConRegistro> {
-    const fechaLimpia = params.fechaAplicacion.trim();
-
-    return DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (db) => {
-      const actual = await this.vacunas.obtenerPorRegistroId(params.idRegistroVacuna, db);
-      if (!actual) {
-        throw new Error('No se encontró el registro de vacunación seleccionado.');
-      }
-      if (actual.estado !== 'Aplicada') {
+      if (modo === 'corregir' && actual.estado !== 'Aplicada') {
         throw new Error('Solo se pueden corregir dosis que ya fueron aplicadas.');
       }
 
@@ -127,17 +111,47 @@ export class VacunacionService {
         throw new Error(errorFecha);
       }
 
-      return this.vacunas.corregirAplicacion(
-        params.idRegistroVacuna,
-        {
-          fechaAplicacion: fechaLimpia,
-          lote: params.lote,
-          lugarAplicacion: params.lugarAplicacion,
-          observaciones: params.observaciones,
-        },
-        db
-      );
+      const payload = {
+        fechaAplicacion: fechaLimpia,
+        lote: params.lote,
+        lugarAplicacion: params.lugarAplicacion,
+        observaciones: params.observaciones,
+      };
+
+      return modo === 'registrar'
+        ? this.vacunas.registrarAplicacion(params.idRegistroVacuna, payload, db)
+        : this.vacunas.corregirAplicacion(params.idRegistroVacuna, payload, db);
     });
+  }
+
+  private validarTextosOpcionales(params: RegistrarAplicacionParams): void {
+    const errores = [
+      params.lote
+        ? validacionService.validarTextoOpcionalConLimite(
+            params.lote,
+            LIMITES_TEXTO.loteVacuna,
+            'El lote'
+          )
+        : null,
+      params.lugarAplicacion
+        ? validacionService.validarTextoOpcionalConLimite(
+            params.lugarAplicacion,
+            LIMITES_TEXTO.lugarVacuna,
+            'El lugar de aplicación'
+          )
+        : null,
+      params.observaciones
+        ? validacionService.validarTextoOpcionalConLimite(
+            params.observaciones,
+            LIMITES_TEXTO.observaciones,
+            'Las observaciones'
+          )
+        : null,
+    ].filter((err): err is string => Boolean(err));
+
+    if (errores.length > 0) {
+      throw new Error(errores[0]);
+    }
   }
 
   public async eliminarAplicacion(idRegistroVacuna: number): Promise<VacunaConRegistro> {
@@ -176,8 +190,9 @@ export class VacunacionService {
     fechaNacimientoExplicita: string | undefined,
     db: Awaited<ReturnType<DatabaseManager['abrir']>>
   ): Promise<string> {
-    if (fechaNacimientoExplicita) {
-      return fechaNacimientoExplicita;
+    const explicita = fechaNacimientoExplicita?.trim();
+    if (explicita) {
+      return explicita;
     }
     const infante = await this.infantes.obtenerPorId(idInfante, db);
     if (!infante) {

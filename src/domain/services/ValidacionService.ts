@@ -40,13 +40,27 @@ export const RANGOS_SOMATOMETRIA = {
 
 const REGEX_NOMBRE_PERSONA = /^[A-Za-zÁÉÍÓÚáéíóúÜüÑñ\s]+$/;
 
-export function fechaHaceCincoAniosIso(): string {
-  const hoy = new Date();
-  const haceCinco = new Date(hoy.getFullYear() - 5, hoy.getMonth(), hoy.getDate());
-  const y = haceCinco.getFullYear();
-  const m = String(haceCinco.getMonth() + 1).padStart(2, '0');
-  const d = String(haceCinco.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+function esAnioBisiesto(anio: number): boolean {
+  return (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
+}
+
+function diasEnMes(anio: number, mes: number): number {
+  if (mes === 2) {
+    return esAnioBisiesto(anio) ? 29 : 28;
+  }
+  if (mes === 4 || mes === 6 || mes === 9 || mes === 11) {
+    return 30;
+  }
+  return 31;
+}
+
+export function fechaHaceCincoAniosIso(referenciaIso: string = hoyIso()): string {
+  const limpia = referenciaIso.trim();
+  const baseIso = esFechaValidaIso(limpia) ? limpia : hoyIso();
+  const [anio, mes, dia] = baseIso.split('-').map(Number);
+  const anioObjetivo = anio - 5;
+  const diaAjustado = Math.min(dia, diasEnMes(anioObjetivo, mes));
+  return `${String(anioObjetivo).padStart(4, '0')}-${String(mes).padStart(2, '0')}-${String(diaAjustado).padStart(2, '0')}`;
 }
 
 export function hoyIso(): string {
@@ -61,16 +75,55 @@ export function esFechaValidaIso(fecha: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
     return false;
   }
-  const date = new Date(`${fecha}T00:00:00`);
-  if (Number.isNaN(date.getTime())) {
+  const [y, m, d] = fecha.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1) {
     return false;
   }
-  const [y, m, d] = fecha.split('-').map(Number);
-  return date.getFullYear() === y && date.getMonth() + 1 === m && date.getDate() === d;
+  return d <= diasEnMes(y, m);
 }
 
 export function esFechaFutura(fechaIso: string): boolean {
-  return fechaIso > hoyIso();
+  return fechaIso.trim() > hoyIso();
+}
+
+interface ConfigMetricaValidacion {
+  campo: 'pesoKg' | 'tallaCm' | 'perimetroCefalicoCm';
+  texto: string;
+  min: number;
+  max: number;
+  warnMin: number;
+  warnMax: number;
+  errorNumero: string;
+  errorDecimales: string;
+  errorRango: string;
+  warnBajo: string;
+  warnAlto: string;
+}
+
+function validarMetricaSomatometrica(
+  config: ConfigMetricaValidacion,
+  errores: Record<string, string>,
+  advertencias: string[]
+): void {
+  const limpio = config.texto.trim().replace(',', '.');
+  const valor = Number(limpio);
+  if (!limpio || !/^\d+(\.\d+)?$/.test(limpio) || !Number.isFinite(valor) || valor <= 0) {
+    errores[config.campo] = config.errorNumero;
+    return;
+  }
+  if (!/^\d+(\.\d{1,2})?$/.test(limpio)) {
+    errores[config.campo] = config.errorDecimales;
+    return;
+  }
+  if (valor < config.min || valor > config.max) {
+    errores[config.campo] = config.errorRango;
+    return;
+  }
+  if (valor < config.warnMin) {
+    advertencias.push(config.warnBajo);
+  } else if (valor > config.warnMax) {
+    advertencias.push(config.warnAlto);
+  }
 }
 
 export class ValidacionService {
@@ -78,19 +131,17 @@ export class ValidacionService {
    * Valida que la fecha de nacimiento esté entre hoy y hace 5 años (RF-01 / CU-01).
    */
   public validarFechaNacimiento(fechaNacimiento: string): string | null {
-    if (!fechaNacimiento.trim()) {
+    const fechaLimpia = fechaNacimiento.trim();
+    if (!fechaLimpia) {
       return 'La fecha de nacimiento es obligatoria.';
     }
-    if (!esFechaValidaIso(fechaNacimiento)) {
+    if (!esFechaValidaIso(fechaLimpia)) {
       return 'Ingrese una fecha válida en formato AAAA-MM-DD.';
     }
-    const hoy = new Date();
-    const nac = new Date(`${fechaNacimiento}T00:00:00`);
-    if (esFechaFutura(fechaNacimiento)) {
+    if (fechaLimpia > hoyIso()) {
       return 'Ingrese una fecha de nacimiento válida para el rango de 0 a 5 años.';
     }
-    const haceCincoAnios = new Date(hoy.getFullYear() - 5, hoy.getMonth(), hoy.getDate());
-    if (nac < haceCincoAnios) {
+    if (fechaLimpia < fechaHaceCincoAniosIso()) {
       return 'El sistema atiende infantes dentro del rango de 0 a 5 años.';
     }
     return null;
@@ -100,16 +151,24 @@ export class ValidacionService {
    * Valida que una fecha clínica (medición, vacuna, hito) no sea futura ni anterior al nacimiento.
    */
   public validarFechaEvento(fechaEvento: string, fechaNacimientoInfante: string): string | null {
-    if (!fechaEvento.trim()) {
+    const evento = fechaEvento.trim();
+    const nacimiento = fechaNacimientoInfante.trim();
+    if (!evento) {
       return 'La fecha es obligatoria.';
     }
-    if (!esFechaValidaIso(fechaEvento)) {
+    if (!esFechaValidaIso(evento)) {
       return 'Formato de fecha inválido.';
     }
-    if (esFechaFutura(fechaEvento)) {
+    if (esFechaFutura(evento)) {
       return 'La fecha no puede ser futura.';
     }
-    if (fechaNacimientoInfante && fechaEvento < fechaNacimientoInfante) {
+    if (!nacimiento) {
+      return 'La fecha de nacimiento del infante es obligatoria.';
+    }
+    if (!esFechaValidaIso(nacimiento)) {
+      return 'La fecha de nacimiento del infante es inválida.';
+    }
+    if (evento < nacimiento) {
       return 'La fecha no puede ser anterior al nacimiento del infante.';
     }
     return null;
@@ -175,56 +234,50 @@ export class ValidacionService {
       errores.fechaMedicion = errFecha;
     }
 
-    const pesoLimpio = params.pesoTexto.trim().replace(',', '.');
-    const peso = Number(pesoLimpio);
-    if (!pesoLimpio || Number.isNaN(peso) || peso <= 0) {
-      errores.pesoKg = 'Ingresa un peso numérico mayor a 0.';
-    } else if (!/^\d+(\.\d{1,2})?$/.test(pesoLimpio)) {
-      errores.pesoKg = 'El peso admite hasta 2 decimales.';
-    } else if (
-      peso < RANGOS_SOMATOMETRIA.pesoMinKg ||
-      peso > RANGOS_SOMATOMETRIA.pesoMaxKg
-    ) {
-      errores.pesoKg = `Ingresa un peso válido entre ${RANGOS_SOMATOMETRIA.pesoMinKg} y ${RANGOS_SOMATOMETRIA.pesoMaxKg} kg.`;
-    } else if (peso < RANGOS_SOMATOMETRIA.pesoWarnMinKg) {
-      advertencias.push('Peso menor a 2 kg: verifica que el valor capturado sea correcto.');
-    } else if (peso > RANGOS_SOMATOMETRIA.pesoWarnMaxKg) {
-      advertencias.push('Peso superior a 30 kg: verifica que el valor capturado sea correcto.');
-    }
+    const metricas: ConfigMetricaValidacion[] = [
+      {
+        campo: 'pesoKg',
+        texto: params.pesoTexto,
+        min: RANGOS_SOMATOMETRIA.pesoMinKg,
+        max: RANGOS_SOMATOMETRIA.pesoMaxKg,
+        warnMin: RANGOS_SOMATOMETRIA.pesoWarnMinKg,
+        warnMax: RANGOS_SOMATOMETRIA.pesoWarnMaxKg,
+        errorNumero: 'Ingresa un peso numérico mayor a 0.',
+        errorDecimales: 'El peso admite hasta 2 decimales.',
+        errorRango: `Ingresa un peso válido entre ${RANGOS_SOMATOMETRIA.pesoMinKg} y ${RANGOS_SOMATOMETRIA.pesoMaxKg} kg.`,
+        warnBajo: 'Peso menor a 2 kg: verifica que el valor capturado sea correcto.',
+        warnAlto: 'Peso superior a 30 kg: verifica que el valor capturado sea correcto.',
+      },
+      {
+        campo: 'tallaCm',
+        texto: params.tallaTexto,
+        min: RANGOS_SOMATOMETRIA.tallaMinCm,
+        max: RANGOS_SOMATOMETRIA.tallaMaxCm,
+        warnMin: RANGOS_SOMATOMETRIA.tallaWarnMinCm,
+        warnMax: RANGOS_SOMATOMETRIA.tallaWarnMaxCm,
+        errorNumero: 'Ingresa una talla numérica mayor a 0.',
+        errorDecimales: 'La talla admite hasta 2 decimales.',
+        errorRango: `Ingresa una talla válida entre ${RANGOS_SOMATOMETRIA.tallaMinCm} y ${RANGOS_SOMATOMETRIA.tallaMaxCm} cm.`,
+        warnBajo: 'Talla menor a 45 cm: verifica que esté expresada en centímetros.',
+        warnAlto: 'Talla superior a 130 cm: verifica que esté expresada en centímetros.',
+      },
+      {
+        campo: 'perimetroCefalicoCm',
+        texto: params.perimetroTexto,
+        min: RANGOS_SOMATOMETRIA.perimetroMinCm,
+        max: RANGOS_SOMATOMETRIA.perimetroMaxCm,
+        warnMin: RANGOS_SOMATOMETRIA.perimetroWarnMinCm,
+        warnMax: RANGOS_SOMATOMETRIA.perimetroWarnMaxCm,
+        errorNumero: 'Ingresa un perímetro cefálico mayor a 0.',
+        errorDecimales: 'El perímetro cefálico admite hasta 2 decimales.',
+        errorRango: `Ingresa un perímetro cefálico válido entre ${RANGOS_SOMATOMETRIA.perimetroMinCm} y ${RANGOS_SOMATOMETRIA.perimetroMaxCm} cm.`,
+        warnBajo: 'Perímetro cefálico fuera del rango habitual (25–60 cm): verifica el dato.',
+        warnAlto: 'Perímetro cefálico fuera del rango habitual (25–60 cm): verifica el dato.',
+      },
+    ];
 
-    const tallaLimpia = params.tallaTexto.trim().replace(',', '.');
-    const talla = Number(tallaLimpia);
-    if (!tallaLimpia || Number.isNaN(talla) || talla <= 0) {
-      errores.tallaCm = 'Ingresa una talla numérica mayor a 0.';
-    } else if (!/^\d+(\.\d{1,2})?$/.test(tallaLimpia)) {
-      errores.tallaCm = 'La talla admite hasta 2 decimales.';
-    } else if (
-      talla < RANGOS_SOMATOMETRIA.tallaMinCm ||
-      talla > RANGOS_SOMATOMETRIA.tallaMaxCm
-    ) {
-      errores.tallaCm = `Ingresa una talla válida entre ${RANGOS_SOMATOMETRIA.tallaMinCm} y ${RANGOS_SOMATOMETRIA.tallaMaxCm} cm.`;
-    } else if (talla < RANGOS_SOMATOMETRIA.tallaWarnMinCm) {
-      advertencias.push('Talla menor a 45 cm: verifica que esté expresada en centímetros.');
-    } else if (talla > RANGOS_SOMATOMETRIA.tallaWarnMaxCm) {
-      advertencias.push('Talla superior a 130 cm: verifica que esté expresada en centímetros.');
-    }
-
-    const perimetroLimpio = params.perimetroTexto.trim().replace(',', '.');
-    const perimetro = Number(perimetroLimpio);
-    if (!perimetroLimpio || Number.isNaN(perimetro) || perimetro <= 0) {
-      errores.perimetroCefalicoCm = 'Ingresa un perímetro cefálico mayor a 0.';
-    } else if (!/^\d+(\.\d{1,2})?$/.test(perimetroLimpio)) {
-      errores.perimetroCefalicoCm = 'El perímetro cefálico admite hasta 2 decimales.';
-    } else if (
-      perimetro < RANGOS_SOMATOMETRIA.perimetroMinCm ||
-      perimetro > RANGOS_SOMATOMETRIA.perimetroMaxCm
-    ) {
-      errores.perimetroCefalicoCm = `Ingresa un perímetro cefálico válido entre ${RANGOS_SOMATOMETRIA.perimetroMinCm} y ${RANGOS_SOMATOMETRIA.perimetroMaxCm} cm.`;
-    } else if (
-      perimetro < RANGOS_SOMATOMETRIA.perimetroWarnMinCm ||
-      perimetro > RANGOS_SOMATOMETRIA.perimetroWarnMaxCm
-    ) {
-      advertencias.push('Perímetro cefálico fuera del rango habitual (25–60 cm): verifica el dato.');
+    for (const metrica of metricas) {
+      validarMetricaSomatometrica(metrica, errores, advertencias);
     }
 
     return {

@@ -6,6 +6,7 @@
  */
 
 import { DatabaseManager } from '../../data/database/DatabaseManager';
+import { InfanteRepository, infanteRepository } from '../../data/repositories/InfanteRepository';
 import {
   MedicionRepository,
   medicionRepository,
@@ -138,7 +139,8 @@ function extraerValorPorMetrica(
 
 export class CrecimientoService {
   constructor(
-    private readonly mediciones: MedicionRepository = medicionRepository
+    private readonly mediciones: MedicionRepository = medicionRepository,
+    private readonly infantes: InfanteRepository = infanteRepository
   ) {}
 
   public validarEntradaMedicion(
@@ -225,6 +227,7 @@ export class CrecimientoService {
   public async editarMedicion(
     params: {
       idMedicion: number;
+      idInfante?: number;
       fechaNacimientoInfante: string;
     } & EntradaMedicionTexto
   ): Promise<ResultadoGuardadoMedicion> {
@@ -248,6 +251,22 @@ export class CrecimientoService {
           throw new Error(
             `No se encontró la medición somatométrica con id ${params.idMedicion}.`
           );
+        }
+        if (params.idInfante !== undefined && actual.idInfante !== params.idInfante) {
+          throw new Error(
+            'La medición seleccionada pertenece a otro perfil de infante.'
+          );
+        }
+
+        const infanteReal = await this.infantes.obtenerPorId(actual.idInfante, db);
+        if (infanteReal) {
+          const errorFechaReal = validacionService.validarFechaEvento(
+            fechaLimpia,
+            infanteReal.fechaNacimiento
+          );
+          if (errorFechaReal) {
+            throw new Error(errorFechaReal);
+          }
         }
 
         const duplicado = await this.mediciones.buscarPorInfanteYFecha(
@@ -277,8 +296,22 @@ export class CrecimientoService {
     };
   }
 
-  public async eliminarMedicion(idMedicion: number): Promise<void> {
-    await this.mediciones.eliminar(idMedicion);
+  public async eliminarMedicion(idMedicion: number, idInfante?: number): Promise<void> {
+    if (idInfante === undefined) {
+      await this.mediciones.eliminar(idMedicion);
+      return;
+    }
+
+    await DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (db) => {
+      const actual = await this.mediciones.obtenerPorId(idMedicion, db);
+      if (!actual) {
+        throw new Error(`No se encontró la medición somatométrica con id ${idMedicion} para eliminar.`);
+      }
+      if (actual.idInfante !== idInfante) {
+        throw new Error('La medición seleccionada pertenece a otro perfil de infante.');
+      }
+      await this.mediciones.eliminar(idMedicion, db);
+    });
   }
 
   public async obtenerMedicion(

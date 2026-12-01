@@ -37,11 +37,14 @@ export class DatabaseManager implements IDatabaseManager {
     }
 
     this.aperturaEnCurso = (async () => {
-      const conexion = await SQLite.openDatabaseAsync(DB_NAME);
-      await conexion.execAsync(SCHEMA_SQL);
-      this.db = conexion;
-      this.aperturaEnCurso = null;
-      return conexion;
+      try {
+        const conexion = await SQLite.openDatabaseAsync(DB_NAME);
+        await conexion.execAsync(SCHEMA_SQL);
+        this.db = conexion;
+        return conexion;
+      } finally {
+        this.aperturaEnCurso = null;
+      }
     })();
 
     return this.aperturaEnCurso;

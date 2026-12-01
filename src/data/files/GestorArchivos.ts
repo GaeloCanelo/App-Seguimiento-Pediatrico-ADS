@@ -182,6 +182,26 @@ export class GestorArchivos {
     }
   }
 
+  public limpiarDirectorioCache(subdirectorio: string): void {
+    try {
+      const dir = new Directory(Paths.cache, subdirectorio);
+      if (!dir.exists || typeof dir.list !== 'function') {
+        return;
+      }
+      for (const entrada of dir.list()) {
+        try {
+          if (entrada instanceof File && entrada.exists) {
+            entrada.delete();
+          }
+        } catch {
+          // Ignorar errores individuales de limpieza en caché
+        }
+      }
+    } catch {
+      // Ignorar errores al limpiar directorio temporal de caché
+    }
+  }
+
   public obtenerInfoArchivo(uri: string): {
     existe: boolean;
     tamanoBytes: number;

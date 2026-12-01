@@ -7,40 +7,120 @@ import * as SQLite from 'expo-sqlite';
 import { CATALOGO_HITOS_EDI, CATALOGO_VACUNAS_MEXICO } from './catalogosData';
 import { DatabaseManager } from './DatabaseManager';
 
-interface CountRow {
-  total: number;
+interface VacunaExistenteRow {
+  idVacuna: number;
+  nombreVacuna: string;
+  numeroDosis: number;
+}
+
+interface HitoExistenteRow {
+  idHito: number;
+  categoria: string;
+  rangoEdadEtapa: string;
+  descripcionHabilidad: string;
+}
+
+interface InfanteIdRow {
+  idInfante: number;
+}
+
+function claveNaturalVacuna(nombreVacuna: string, numeroDosis: number): string {
+  return `${nombreVacuna.trim().toLowerCase()}::${numeroDosis}`;
+}
+
+function claveNaturalHito(
+  categoria: string,
+  rangoEdadEtapa: string,
+  descripcionHabilidad: string
+): string {
+  return `${categoria.trim().toLowerCase()}::${rangoEdadEtapa.trim().toLowerCase()}::${descripcionHabilidad.trim().toLowerCase()}`;
 }
 
 export class CatalogoSeeder {
-  private static async sembrarSiVacio(db: SQLite.SQLiteDatabase): Promise<void> {
-    const vacunasRow = await db.getFirstAsync<CountRow>('SELECT COUNT(*) AS total FROM VACUNA');
-    if ((vacunasRow?.total ?? 0) === 0) {
-      for (const vacuna of CATALOGO_VACUNAS_MEXICO) {
-        await db.runAsync(
-          `INSERT INTO VACUNA (nombreVacuna, numeroDosis, edadRecomendadaMeses, etapaEtiqueta, descripcion)
-           VALUES (?, ?, ?, ?, ?)`,
-          [
-            vacuna.nombreVacuna,
-            vacuna.numeroDosis,
-            vacuna.edadRecomendadaMeses,
-            vacuna.etapaEtiqueta,
-            vacuna.descripcion,
-          ]
-        );
+  private static async sembrarFaltantes(db: SQLite.SQLiteDatabase): Promise<void> {
+    const vacunasExistentes = await db.getAllAsync<VacunaExistenteRow>(
+      'SELECT idVacuna, nombreVacuna, numeroDosis FROM VACUNA ORDER BY idVacuna ASC'
+    );
+    const clavesVacuna = new Set(
+      vacunasExistentes.map((v) => claveNaturalVacuna(v.nombreVacuna, v.numeroDosis))
+    );
+
+    let seInsertoCatalogo = false;
+
+    for (const vacuna of CATALOGO_VACUNAS_MEXICO) {
+      const clave = claveNaturalVacuna(vacuna.nombreVacuna, vacuna.numeroDosis);
+      if (clavesVacuna.has(clave)) {
+        continue;
       }
+      await db.runAsync(
+        `INSERT INTO VACUNA (nombreVacuna, numeroDosis, edadRecomendadaMeses, etapaEtiqueta, descripcion)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          vacuna.nombreVacuna,
+          vacuna.numeroDosis,
+          vacuna.edadRecomendadaMeses,
+          vacuna.etapaEtiqueta,
+          vacuna.descripcion,
+        ]
+      );
+      clavesVacuna.add(clave);
+      seInsertoCatalogo = true;
     }
 
-    const hitosRow = await db.getFirstAsync<CountRow>(
-      'SELECT COUNT(*) AS total FROM HITO_DESARROLLO'
+    const hitosExistentes = await db.getAllAsync<HitoExistenteRow>(
+      'SELECT idHito, categoria, rangoEdadEtapa, descripcionHabilidad FROM HITO_DESARROLLO ORDER BY idHito ASC'
     );
-    if ((hitosRow?.total ?? 0) === 0) {
-      for (const hito of CATALOGO_HITOS_EDI) {
-        await db.runAsync(
-          `INSERT INTO HITO_DESARROLLO (categoria, rangoEdadEtapa, descripcionHabilidad)
-           VALUES (?, ?, ?)`,
-          [hito.categoria, hito.rangoEdadEtapa, hito.descripcionHabilidad]
-        );
+    const clavesHito = new Set(
+      hitosExistentes.map((h) =>
+        claveNaturalHito(h.categoria, h.rangoEdadEtapa, h.descripcionHabilidad)
+      )
+    );
+
+    for (const hito of CATALOGO_HITOS_EDI) {
+      const clave = claveNaturalHito(
+        hito.categoria,
+        hito.rangoEdadEtapa,
+        hito.descripcionHabilidad
+      );
+      if (clavesHito.has(clave)) {
+        continue;
       }
+      await db.runAsync(
+        `INSERT INTO HITO_DESARROLLO (categoria, rangoEdadEtapa, descripcionHabilidad)
+         VALUES (?, ?, ?)`,
+        [hito.categoria, hito.rangoEdadEtapa, hito.descripcionHabilidad]
+      );
+      clavesHito.add(clave);
+      seInsertoCatalogo = true;
+    }
+
+    if (seInsertoCatalogo) {
+      await CatalogoSeeder.asegurarRegistrosPendientesParaInfantes(db);
+    }
+  }
+
+  /**
+   * Asegura que todos los infantes existentes tengan registros en estado 'Pendiente'
+   * para cada vacuna e hito del catálogo normativo.
+   */
+  public static async asegurarRegistrosPendientesParaInfantes(
+    db: SQLite.SQLiteDatabase
+  ): Promise<void> {
+    const infantes = await db.getAllAsync<InfanteIdRow>(
+      'SELECT idInfante FROM INFANTE ORDER BY idInfante ASC'
+    );
+    for (const infante of infantes) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO REGISTRO_VACUNACION (idInfante, idVacuna, fechaAplicacion, estado)
+         SELECT ?, idVacuna, NULL, 'Pendiente' FROM VACUNA`,
+        [infante.idInfante]
+      );
+
+      await db.runAsync(
+        `INSERT OR IGNORE INTO REGISTRO_HITO (idInfante, idHito, estado, fechaConsecucion)
+         SELECT ?, idHito, 'Pendiente', NULL FROM HITO_DESARROLLO`,
+        [infante.idInfante]
+      );
     }
   }
 
@@ -50,12 +130,12 @@ export class CatalogoSeeder {
    */
   public static async asegurarCatalogosPrecargados(db?: SQLite.SQLiteDatabase): Promise<void> {
     if (db) {
-      await CatalogoSeeder.sembrarSiVacio(db);
+      await CatalogoSeeder.sembrarFaltantes(db);
       return;
     }
 
     await DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (txn) => {
-      await CatalogoSeeder.sembrarSiVacio(txn);
+      await CatalogoSeeder.sembrarFaltantes(txn);
     });
   }
 

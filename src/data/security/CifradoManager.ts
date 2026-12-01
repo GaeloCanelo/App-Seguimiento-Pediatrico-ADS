@@ -25,25 +25,40 @@ export interface ICifradoManager {
 
 export class CifradoManager implements ICifradoManager {
   private llaveEnMemoria: Uint8Array | null = null;
+  private llaveEnCurso: Promise<Uint8Array> | null = null;
 
   private async obtenerLlaveMaestra(): Promise<Uint8Array> {
     if (this.llaveEnMemoria) {
       return this.llaveEnMemoria;
     }
-
-    const existente = await SecureStore.getItemAsync(MASTER_KEY_ALIAS);
-    if (existente) {
-      const llaveExistente = hexToBytes(existente);
-      this.llaveEnMemoria = llaveExistente;
-      return llaveExistente;
+    if (this.llaveEnCurso) {
+      return this.llaveEnCurso;
     }
 
-    const nuevaLlave = randomBytes(32); // 256 bits
-    await SecureStore.setItemAsync(MASTER_KEY_ALIAS, bytesToHex(nuevaLlave), {
-      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-    });
-    this.llaveEnMemoria = nuevaLlave;
-    return nuevaLlave;
+    this.llaveEnCurso = (async () => {
+      try {
+        const existente = await SecureStore.getItemAsync(MASTER_KEY_ALIAS);
+        if (existente) {
+          const llaveExistente = hexToBytes(existente);
+          if (llaveExistente.length !== 32) {
+            throw new Error('La llave maestra almacenada tiene una longitud inválida.');
+          }
+          this.llaveEnMemoria = llaveExistente;
+          return llaveExistente;
+        }
+
+        const nuevaLlave = randomBytes(32); // 256 bits
+        await SecureStore.setItemAsync(MASTER_KEY_ALIAS, bytesToHex(nuevaLlave), {
+          keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+        });
+        this.llaveEnMemoria = nuevaLlave;
+        return nuevaLlave;
+      } finally {
+        this.llaveEnCurso = null;
+      }
+    })();
+
+    return this.llaveEnCurso;
   }
 
   public async cifrarTexto(textoPlano: string): Promise<string> {
@@ -104,21 +119,37 @@ export class CifradoManager implements ICifradoManager {
     }
 
     if (
+      !parsed ||
+      typeof parsed !== 'object' ||
       parsed.formato !== 'ADS-PEDIATRICO-BACKUP' ||
+      typeof parsed.sal !== 'string' ||
       !parsed.sal ||
+      typeof parsed.nonce !== 'string' ||
       !parsed.nonce ||
+      typeof parsed.datos !== 'string' ||
       !parsed.datos
     ) {
       throw new Error('El archivo no corresponde a un respaldo compatible.');
     }
 
-    const llave = pbkdf2(sha256, new TextEncoder().encode(password), hexToBytes(parsed.sal), {
-      c: PBKDF2_ITERATIONS,
-      dkLen: 32,
-    });
-    const cipher = gcm(llave, hexToBytes(parsed.nonce));
     try {
-      const plano = cipher.decrypt(hexToBytes(parsed.datos));
+      const sal = hexToBytes(parsed.sal);
+      const nonce = hexToBytes(parsed.nonce);
+      const datos = hexToBytes(parsed.datos);
+      if (sal.length !== 16 || nonce.length !== 12 || datos.length === 0) {
+        throw new Error('Metadatos criptográficos inválidos.');
+      }
+
+      const llave = pbkdf2(sha256, new TextEncoder().encode(password), sal, {
+        c: PBKDF2_ITERATIONS,
+        dkLen: 32,
+      });
+      if (llave.length !== 32) {
+        throw new Error('Longitud de llave derivada inválida.');
+      }
+
+      const cipher = gcm(llave, nonce);
+      const plano = cipher.decrypt(datos);
       return new TextDecoder().decode(plano);
     } catch {
       throw new Error('Contraseña incorrecta o archivo de respaldo alterado.');

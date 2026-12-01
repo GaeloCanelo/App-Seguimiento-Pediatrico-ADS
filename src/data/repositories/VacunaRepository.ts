@@ -6,6 +6,7 @@
 import * as SQLite from 'expo-sqlite';
 import { EstadoVacuna } from '../../domain/models/types';
 import { CatalogoSeeder } from '../database/CatalogoSeeder';
+import { CATALOGO_VACUNAS_MEXICO } from '../database/catalogosData';
 import { DatabaseManager } from '../database/DatabaseManager';
 import { cifradoManager } from '../security/CifradoManager';
 
@@ -129,7 +130,7 @@ export class VacunaRepository {
         'SELECT COUNT(*) AS total FROM REGISTRO_VACUNACION WHERE idInfante = ?',
         [idInfante]
       );
-      if ((conteo?.total ?? 0) === 0) {
+      if ((conteo?.total ?? 0) < CATALOGO_VACUNAS_MEXICO.length) {
         await CatalogoSeeder.inicializarRegistrosParaInfante(conn, idInfante);
       }
     };

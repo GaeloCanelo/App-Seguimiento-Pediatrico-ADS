@@ -6,6 +6,7 @@
 import * as SQLite from 'expo-sqlite';
 import { CategoriaHito, EstadoHito } from '../../domain/models/types';
 import { CatalogoSeeder } from '../database/CatalogoSeeder';
+import { CATALOGO_HITOS_EDI } from '../database/catalogosData';
 import { DatabaseManager } from '../database/DatabaseManager';
 import { cifradoManager } from '../security/CifradoManager';
 
@@ -95,7 +96,7 @@ export class HitoRepository {
         'SELECT COUNT(*) AS total FROM REGISTRO_HITO WHERE idInfante = ?',
         [idInfante]
       );
-      if ((conteo?.total ?? 0) === 0) {
+      if ((conteo?.total ?? 0) < CATALOGO_HITOS_EDI.length) {
         await CatalogoSeeder.inicializarRegistrosParaInfante(conn, idInfante);
       }
     };

@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS MEDICION_SOMATOMETRICA (
   pesoKg REAL NOT NULL CHECK (pesoKg > 0),
   tallaCm REAL NOT NULL CHECK (tallaCm > 0),
   perimetroCefalicoCm REAL NOT NULL CHECK (perimetroCefalicoCm > 0),
+  UNIQUE (idInfante, fechaMedicion),
   FOREIGN KEY (idInfante) REFERENCES INFANTE(idInfante) ON DELETE CASCADE
 );
 

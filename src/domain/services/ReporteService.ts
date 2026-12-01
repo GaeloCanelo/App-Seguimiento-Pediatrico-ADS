@@ -197,7 +197,8 @@ export class ReporteService {
   public validarRangoFechas(
     modoRango: ModoRangoReporte,
     fechaInicio?: string,
-    fechaFin?: string
+    fechaFin?: string,
+    fechaNacimientoInfante?: string
   ): string | null {
     if (modoRango === 'todo') {
       return null;
@@ -218,6 +219,10 @@ export class ReporteService {
     }
     if (inicio > fin) {
       return 'La fecha de inicio debe ser menor o igual a la fecha de fin.';
+    }
+    const nacimiento = fechaNacimientoInfante?.trim() ?? '';
+    if (nacimiento && esFechaValidaIso(nacimiento) && inicio < nacimiento) {
+      return 'La fecha de inicio no puede ser anterior al nacimiento del infante.';
     }
     return null;
   }
@@ -241,6 +246,16 @@ export class ReporteService {
     const infante = await this.infantes.obtenerPorId(params.idInfante, db);
     if (!infante) {
       throw new Error('No se encontró el perfil del infante seleccionado.');
+    }
+
+    const errorRangoNacimiento = this.validarRangoFechas(
+      params.modoRango,
+      params.fechaInicio,
+      params.fechaFin,
+      infante.fechaNacimiento
+    );
+    if (errorRangoNacimiento) {
+      throw new Error(errorRangoNacimiento);
     }
 
     const cuidador = await this.cuidadores.obtenerPorId(infante.idCuidador, db);
@@ -406,6 +421,19 @@ export class ReporteService {
     };
   }
 
+  private async persistirPdfEnDocumentos(
+    compilado: ResultadoPdfCompilado,
+    nombrePdf: string
+  ) {
+    try {
+      return compilado.base64
+        ? await this.archivos.guardarBase64EnDocumentos(nombrePdf, compilado.base64, 'reportes')
+        : await this.archivos.copiarADocumentos(compilado.uri, nombrePdf, 'reportes');
+    } finally {
+      this.archivos.eliminarSiExiste(compilado.uri);
+    }
+  }
+
   public async generarReporte(
     opciones: OpcionesGenerarReporte
   ): Promise<ResultadoGeneracionReporte> {
@@ -444,18 +472,7 @@ export class ReporteService {
 
     if (!opciones.protegerConContrasena) {
       const nombrePdf = `${baseNombre}.pdf`;
-      const guardado = compilado.base64
-        ? await this.archivos.guardarBase64EnDocumentos(
-            nombrePdf,
-            compilado.base64,
-            'reportes'
-          )
-        : await this.archivos.copiarADocumentos(
-            compilado.uri,
-            nombrePdf,
-            'reportes'
-          );
-      this.archivos.eliminarSiExiste(compilado.uri);
+      const guardado = await this.persistirPdfEnDocumentos(compilado, nombrePdf);
 
       return {
         archivoUri: guardado.uri,
@@ -470,9 +487,12 @@ export class ReporteService {
       };
     }
 
-    const pdfBase64 =
-      compilado.base64 || (await this.archivos.leerBase64(compilado.uri));
-    this.archivos.eliminarSiExiste(compilado.uri);
+    let pdfBase64: string;
+    try {
+      pdfBase64 = compilado.base64 || (await this.archivos.leerBase64(compilado.uri));
+    } finally {
+      this.archivos.eliminarSiExiste(compilado.uri);
+    }
 
     const paquete: PaqueteReporteCifrado = {
       tipo: 'ADS-REPORTE-PDF-CIFRADO',
@@ -516,23 +536,46 @@ export class ReporteService {
   ): Promise<ResultadoGeneracionReporte> {
     const info = this.archivos.obtenerInfoArchivo(resultado.archivoUri);
     if (info.existe) {
+      if (!resultado.archivoUri.includes('/reportes/')) {
+        const guardado = resultado.protegidoConContrasena
+          ? await this.archivos.guardarTextoEnDocumentos(
+              resultado.archivoNombre,
+              await this.archivos.leerTexto(resultado.archivoUri),
+              'reportes'
+            )
+          : await this.archivos.copiarADocumentos(
+              resultado.archivoUri,
+              resultado.archivoNombre,
+              'reportes'
+            );
+        return {
+          ...resultado,
+          archivoUri: guardado.uri,
+          tamanoBytes: guardado.tamanoBytes,
+          tamanoLegible: formatearTamanoArchivo(guardado.tamanoBytes),
+        };
+      }
       return {
         ...resultado,
         tamanoBytes: info.tamanoBytes,
         tamanoLegible: formatearTamanoArchivo(info.tamanoBytes),
       };
     }
-    const contenido = await this.archivos.leerTexto(resultado.archivoUri);
-    const guardado = await this.archivos.guardarTextoEnDocumentos(
-      resultado.archivoNombre,
-      contenido,
-      'reportes'
-    );
+
+    if (resultado.protegidoConContrasena) {
+      throw new Error(
+        'El archivo protegido (.adspdf) no se encuentra en el dispositivo. Genera un nuevo reporte.'
+      );
+    }
+
+    const compilado = await this.generadorPdf.generar(resultado.datos);
+    const guardado = await this.persistirPdfEnDocumentos(compilado, resultado.archivoNombre);
     return {
       ...resultado,
       archivoUri: guardado.uri,
       tamanoBytes: guardado.tamanoBytes,
       tamanoLegible: formatearTamanoArchivo(guardado.tamanoBytes),
+      htmlPreview: compilado.html,
     };
   }
 
@@ -568,10 +611,25 @@ export class ReporteService {
       'reportes_temp'
     );
 
-    return this.archivos.abrirVistaPreviaSistema(pdfTemporal.uri, {
-      title: paquete.nombreArchivoPdf,
-      mimeType: 'application/pdf',
-    });
+    try {
+      const abierto = await this.archivos.abrirVistaPreviaSistema(pdfTemporal.uri, {
+        title: paquete.nombreArchivoPdf,
+        mimeType: 'application/pdf',
+      });
+      if (abierto) {
+        return true;
+      }
+
+      await this.archivos.compartirArchivo(pdfTemporal.uri, {
+        mimeType: 'application/pdf',
+        dialogTitle: paquete.nombreArchivoPdf || 'Abrir reporte pediátrico (PDF)',
+        uti: 'com.adobe.pdf',
+      });
+      return true;
+    } finally {
+      this.archivos.eliminarSiExiste(pdfTemporal.uri);
+      this.archivos.limpiarDirectorioCache('reportes_temp');
+    }
   }
 
   public async descifrarPaqueteReporte(
