@@ -3,6 +3,8 @@ import {
   esFechaValidaIso,
   fechaHaceCincoAniosIso,
   hoyIso,
+  LIMITES_TEXTO,
+  RANGOS_SOMATOMETRIA,
   ValidacionService,
 } from '../domain/services/ValidacionService';
 
@@ -56,6 +58,28 @@ describe('ValidacionService', () => {
         'El sistema atiende infantes dentro del rango de 0 a 5 años.'
       );
     });
+
+    it('maneja correctamente el borde de año bisiesto (29 de febrero) en fechaHaceCincoAniosIso y validarFechaNacimiento', () => {
+      expect(fechaHaceCincoAniosIso('2024-02-29')).toBe('2019-02-28');
+      expect(fechaHaceCincoAniosIso('2028-02-29')).toBe('2023-02-28');
+      expect(fechaHaceCincoAniosIso('2024-03-01')).toBe('2019-03-01');
+
+      jest.useFakeTimers();
+      try {
+        jest.setSystemTime(new Date(2024, 1, 29, 12, 0, 0));
+        expect(hoyIso()).toBe('2024-02-29');
+        expect(validacion.validarFechaNacimiento('2019-02-28')).toBeNull();
+        expect(validacion.validarFechaNacimiento('2019-02-27')).toBe(
+          'El sistema atiende infantes dentro del rango de 0 a 5 años.'
+        );
+        expect(validacion.validarFechaNacimiento('2024-02-29')).toBeNull();
+        expect(validacion.validarFechaNacimiento('2024-03-01')).toBe(
+          'Ingrese una fecha de nacimiento válida para el rango de 0 a 5 años.'
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('validación de fechas clínicas (validarFechaEvento)', () => {
@@ -86,6 +110,12 @@ describe('ValidacionService', () => {
       );
       expect(validacion.validarFechaEvento('2025-13-01', nacimiento)).toBe(
         'Formato de fecha inválido.'
+      );
+      expect(validacion.validarFechaEvento(hoyIso(), '   ')).toBe(
+        'La fecha de nacimiento del infante es obligatoria.'
+      );
+      expect(validacion.validarFechaEvento(hoyIso(), '2024-02-30')).toBe(
+        'La fecha de nacimiento del infante es inválida.'
       );
       expect(esFechaValidaIso('2024-02-29')).toBe(true);
       expect(esFechaValidaIso('2023-02-29')).toBe(false);
@@ -199,6 +229,91 @@ describe('ValidacionService', () => {
       expect(res.errores.tallaCm).toContain('30 y 150 cm');
       expect(res.errores.perimetroCefalicoCm).toContain('20 y 70 cm');
     });
+
+    it('rechaza cadenas numéricas con punto inicial o signo (.5, +8, -.5) con error numérico y no de decimales', () => {
+      const res = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: '.5',
+        tallaTexto: '+8',
+        perimetroTexto: '-.5',
+      });
+      expect(res.valido).toBe(false);
+      expect(res.errores.pesoKg).toBe('Ingresa un peso numérico mayor a 0.');
+      expect(res.errores.tallaCm).toBe('Ingresa una talla numérica mayor a 0.');
+      expect(res.errores.perimetroCefalicoCm).toBe('Ingresa un perímetro cefálico mayor a 0.');
+    });
+
+    it('verifica los límites exactos de RANGOS_SOMATOMETRIA (min, max y rangos de advertencia)', () => {
+      // Límites mínimos válidos (activan advertencias bajas)
+      const minConWarn = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: String(RANGOS_SOMATOMETRIA.pesoMinKg),
+        tallaTexto: String(RANGOS_SOMATOMETRIA.tallaMinCm),
+        perimetroTexto: String(RANGOS_SOMATOMETRIA.perimetroMinCm),
+      });
+      expect(minConWarn.valido).toBe(true);
+      expect(minConWarn.advertencias).toHaveLength(3);
+
+      // Límites inferiores sin advertencia (2 / 45 / 25)
+      const sinWarnBajo = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: String(RANGOS_SOMATOMETRIA.pesoWarnMinKg),
+        tallaTexto: String(RANGOS_SOMATOMETRIA.tallaWarnMinCm),
+        perimetroTexto: String(RANGOS_SOMATOMETRIA.perimetroWarnMinCm),
+      });
+      expect(sinWarnBajo.valido).toBe(true);
+      expect(sinWarnBajo.advertencias).toEqual([]);
+
+      // Límites superiores sin advertencia (30 / 130 / 60)
+      const sinWarnAlto = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: String(RANGOS_SOMATOMETRIA.pesoWarnMaxKg),
+        tallaTexto: String(RANGOS_SOMATOMETRIA.tallaWarnMaxCm),
+        perimetroTexto: String(RANGOS_SOMATOMETRIA.perimetroWarnMaxCm),
+      });
+      expect(sinWarnAlto.valido).toBe(true);
+      expect(sinWarnAlto.advertencias).toEqual([]);
+
+      // Límites máximos válidos (activan advertencias altas)
+      const maxConWarn = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: String(RANGOS_SOMATOMETRIA.pesoMaxKg),
+        tallaTexto: String(RANGOS_SOMATOMETRIA.tallaMaxCm),
+        perimetroTexto: String(RANGOS_SOMATOMETRIA.perimetroMaxCm),
+      });
+      expect(maxConWarn.valido).toBe(true);
+      expect(maxConWarn.advertencias).toHaveLength(3);
+
+      // Justo fuera de rango mínimo y máximo
+      const debajoMin = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: '0.49',
+        tallaTexto: '29.99',
+        perimetroTexto: '19.99',
+      });
+      expect(debajoMin.valido).toBe(false);
+      expect(debajoMin.errores.pesoKg).toBeDefined();
+      expect(debajoMin.errores.tallaCm).toBeDefined();
+      expect(debajoMin.errores.perimetroCefalicoCm).toBeDefined();
+
+      const sobreMax = validacion.validarMedicion({
+        fechaMedicion,
+        fechaNacimientoInfante: fechaNacimiento,
+        pesoTexto: '45.01',
+        tallaTexto: '150.01',
+        perimetroTexto: '70.01',
+      });
+      expect(sobreMax.valido).toBe(false);
+      expect(sobreMax.errores.pesoKg).toBeDefined();
+      expect(sobreMax.errores.tallaCm).toBeDefined();
+      expect(sobreMax.errores.perimetroCefalicoCm).toBeDefined();
+    });
   });
 
   describe('nombres de persona sin números ni símbolos', () => {
@@ -233,10 +348,47 @@ describe('ValidacionService', () => {
       );
     });
 
-    it('rechaza cuando las contraseñas no coinciden', () => {
+    it('rechaza cuando las contraseñas no coinciden y respeta límites de longitud LIMITES_TEXTO', () => {
       expect(validacion.validarContrasenaRespaldo('Segura123', 'OtraClave1')).toBe(
         'Las contraseñas no coinciden.'
       );
+
+      const passEnLimite = `A1${'a'.repeat(LIMITES_TEXTO.contrasena - 2)}`;
+      expect(validacion.validarContrasenaRespaldo(passEnLimite, passEnLimite)).toBeNull();
+      expect(validacion.validarContrasenaRespaldo(`${passEnLimite}x`)).toBe(
+        `La contraseña no debe exceder ${LIMITES_TEXTO.contrasena} caracteres.`
+      );
+    });
+  });
+
+  describe('límites exactos de texto (LIMITES_TEXTO)', () => {
+    it('acepta exactamente el máximo y rechaza cuando se excede por 1 carácter', () => {
+      const nombreExacto = 'A'.repeat(LIMITES_TEXTO.nombreCompleto);
+      expect(validacion.validarNombrePersona(nombreExacto)).toBeNull();
+      expect(validacion.validarNombrePersona(`${nombreExacto}B`, 'del infante')).toBe(
+        `El nombre no debe exceder ${LIMITES_TEXTO.nombreCompleto} caracteres.`
+      );
+      expect(validacion.validarNombrePersona('  ', 'del infante')).toBe(
+        'El nombre completo del infante es obligatorio.'
+      );
+
+      const casosOpcionales: Array<{ max: number; etiqueta: string }> = [
+        { max: LIMITES_TEXTO.alergias, etiqueta: 'Las alergias' },
+        { max: LIMITES_TEXTO.antecedentesMedicos, etiqueta: 'Los antecedentes médicos' },
+        { max: LIMITES_TEXTO.loteVacuna, etiqueta: 'El lote' },
+        { max: LIMITES_TEXTO.lugarVacuna, etiqueta: 'El lugar de aplicación' },
+        { max: LIMITES_TEXTO.observaciones, etiqueta: 'Las observaciones' },
+      ];
+
+      for (const caso of casosOpcionales) {
+        const textoExacto = 'x'.repeat(caso.max);
+        expect(
+          validacion.validarTextoOpcionalConLimite(`  ${textoExacto}  `, caso.max, caso.etiqueta)
+        ).toBeNull();
+        expect(
+          validacion.validarTextoOpcionalConLimite(`${textoExacto}x`, caso.max, caso.etiqueta)
+        ).toBe(`${caso.etiqueta} no debe exceder ${caso.max} caracteres.`);
+      }
     });
   });
 });

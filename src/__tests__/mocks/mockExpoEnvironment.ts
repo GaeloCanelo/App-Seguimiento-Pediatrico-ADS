@@ -69,9 +69,21 @@ function normalizarSql(sql: string): string {
   return sql.replace(/\s+/g, ' ').trim();
 }
 
+const VALID_PARENTESCOS = new Set<string>(['Madre', 'Padre', 'Tutor']);
+const VALID_SEXOS = new Set<string>(['Femenino', 'Masculino']);
+const VALID_ESTADOS_VACUNA = new Set<string>(['Aplicada', 'Pendiente']);
+const VALID_ESTADOS_HITO = new Set<string>(['Alcanzado', 'Pendiente']);
+const VALID_CATEGORIAS_HITO = new Set<string>([
+  'Motor grueso',
+  'Motor fino',
+  'Lenguaje',
+  'Social',
+]);
+
 export class InMemorySqliteDatabase {
   public state: InMemoryDbState = crearEstadoInicial();
   public failNextInsertOnTable: string | null = null;
+  private txnQueue: Promise<void> = Promise.resolve();
 
   public reset(): void {
     this.state = crearEstadoInicial();
@@ -87,12 +99,21 @@ export class InMemorySqliteDatabase {
   public async withExclusiveTransactionAsync<T>(
     task: (txn: InMemorySqliteDatabase) => Promise<T>
   ): Promise<T> {
+    const prev = this.txnQueue;
+    let release!: () => void;
+    this.txnQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await prev;
+
     const snapshot = clonarEstado(this.state);
     try {
       return await task(this);
     } catch (error) {
       this.state = snapshot;
       throw error;
+    } finally {
+      release();
     }
   }
 
@@ -128,6 +149,12 @@ export class InMemorySqliteDatabase {
           Parentesco,
           string | null,
         ];
+      }
+      if (this.state.CUIDADOR.some((c) => c.idCuidador === idCuidador)) {
+        throw new Error('UNIQUE constraint failed: CUIDADOR.idCuidador');
+      }
+      if (!VALID_PARENTESCOS.has(parentesco)) {
+        throw new Error('CHECK constraint failed: CUIDADOR.parentesco');
       }
       this.state.CUIDADOR.push({
         idCuidador,
@@ -212,6 +239,15 @@ export class InMemorySqliteDatabase {
           activo,
         };
       }
+      if (this.state.INFANTE.some((i) => i.idInfante === row.idInfante)) {
+        throw new Error('UNIQUE constraint failed: INFANTE.idInfante');
+      }
+      if (!VALID_SEXOS.has(row.sexo)) {
+        throw new Error('CHECK constraint failed: INFANTE.sexo');
+      }
+      if (row.activo !== 0 && row.activo !== 1) {
+        throw new Error('CHECK constraint failed: INFANTE.activo');
+      }
       this.state.INFANTE.push(row);
       return { lastInsertRowId: row.idInfante, changes: 1 };
     }
@@ -242,8 +278,20 @@ export class InMemorySqliteDatabase {
         ];
         row = { idMedicion, idInfante, fechaMedicion, pesoKg, tallaCm, perimetroCefalicoCm };
       }
+      if (this.state.MEDICION_SOMATOMETRICA.some((m) => m.idMedicion === row.idMedicion)) {
+        throw new Error('UNIQUE constraint failed: MEDICION_SOMATOMETRICA.idMedicion');
+      }
       if (!this.state.INFANTE.some((i) => i.idInfante === row.idInfante)) {
         throw new Error('FOREIGN KEY constraint failed: MEDICION_SOMATOMETRICA.idInfante');
+      }
+      if (
+        this.state.MEDICION_SOMATOMETRICA.some(
+          (m) => m.idInfante === row.idInfante && m.fechaMedicion === row.fechaMedicion
+        )
+      ) {
+        throw new Error(
+          'UNIQUE constraint failed: MEDICION_SOMATOMETRICA.idInfante, MEDICION_SOMATOMETRICA.fechaMedicion'
+        );
       }
       if (row.pesoKg <= 0 || row.tallaCm <= 0 || row.perimetroCefalicoCm <= 0) {
         throw new Error('CHECK constraint failed: valores somatométricos positivos');
@@ -289,6 +337,9 @@ export class InMemorySqliteDatabase {
           etapaEtiqueta,
           descripcion: descripcion ?? null,
         };
+      }
+      if (this.state.VACUNA.some((v) => v.idVacuna === row.idVacuna)) {
+        throw new Error('UNIQUE constraint failed: VACUNA.idVacuna');
       }
       this.state.VACUNA.push(row);
       return { lastInsertRowId: row.idVacuna, changes: 1 };
@@ -342,6 +393,38 @@ export class InMemorySqliteDatabase {
         string | null,
         string | null,
       ];
+      if (
+        this.state.REGISTRO_VACUNACION.some(
+          (r) => r.idRegistroVacuna === idRegistroVacuna
+        )
+      ) {
+        throw new Error('UNIQUE constraint failed: REGISTRO_VACUNACION.idRegistroVacuna');
+      }
+      if (!this.state.INFANTE.some((i) => i.idInfante === idInfante)) {
+        throw new Error('FOREIGN KEY constraint failed: REGISTRO_VACUNACION.idInfante');
+      }
+      if (!this.state.VACUNA.some((v) => v.idVacuna === idVacuna)) {
+        throw new Error('FOREIGN KEY constraint failed: REGISTRO_VACUNACION.idVacuna');
+      }
+      if (
+        this.state.REGISTRO_VACUNACION.some(
+          (r) => r.idInfante === idInfante && r.idVacuna === idVacuna
+        )
+      ) {
+        throw new Error(
+          'UNIQUE constraint failed: REGISTRO_VACUNACION.idInfante, REGISTRO_VACUNACION.idVacuna'
+        );
+      }
+      if (!VALID_ESTADOS_VACUNA.has(estado)) {
+        throw new Error('CHECK constraint failed: REGISTRO_VACUNACION.estado');
+      }
+      const fechaNorm = fechaAplicacion ?? null;
+      if (
+        (estado === 'Pendiente' && fechaNorm !== null) ||
+        (estado === 'Aplicada' && fechaNorm === null)
+      ) {
+        throw new Error('CHECK constraint failed: REGISTRO_VACUNACION.estado/fechaAplicacion');
+      }
       this.state.sequences.REGISTRO_VACUNACION = Math.max(
         this.state.sequences.REGISTRO_VACUNACION,
         idRegistroVacuna
@@ -350,7 +433,7 @@ export class InMemorySqliteDatabase {
         idRegistroVacuna,
         idInfante,
         idVacuna,
-        fechaAplicacion: fechaAplicacion ?? null,
+        fechaAplicacion: fechaNorm,
         estado,
         lote: lote ?? null,
         lugarAplicacion: lugarAplicacion ?? null,
@@ -387,6 +470,12 @@ export class InMemorySqliteDatabase {
         ];
         row = { idHito, categoria, rangoEdadEtapa, descripcionHabilidad };
       }
+      if (this.state.HITO_DESARROLLO.some((h) => h.idHito === row.idHito)) {
+        throw new Error('UNIQUE constraint failed: HITO_DESARROLLO.idHito');
+      }
+      if (!VALID_CATEGORIAS_HITO.has(row.categoria)) {
+        throw new Error('CHECK constraint failed: HITO_DESARROLLO.categoria');
+      }
       this.state.HITO_DESARROLLO.push(row);
       return { lastInsertRowId: row.idHito, changes: 1 };
     }
@@ -420,6 +509,34 @@ export class InMemorySqliteDatabase {
       }
       const [idRegistroHito, idInfante, idHito, estado, fechaConsecucion, observaciones] =
         params as [number, number, number, EstadoHito, string | null, string | null];
+      if (this.state.REGISTRO_HITO.some((r) => r.idRegistroHito === idRegistroHito)) {
+        throw new Error('UNIQUE constraint failed: REGISTRO_HITO.idRegistroHito');
+      }
+      if (!this.state.INFANTE.some((i) => i.idInfante === idInfante)) {
+        throw new Error('FOREIGN KEY constraint failed: REGISTRO_HITO.idInfante');
+      }
+      if (!this.state.HITO_DESARROLLO.some((h) => h.idHito === idHito)) {
+        throw new Error('FOREIGN KEY constraint failed: REGISTRO_HITO.idHito');
+      }
+      if (
+        this.state.REGISTRO_HITO.some(
+          (r) => r.idInfante === idInfante && r.idHito === idHito
+        )
+      ) {
+        throw new Error(
+          'UNIQUE constraint failed: REGISTRO_HITO.idInfante, REGISTRO_HITO.idHito'
+        );
+      }
+      if (!VALID_ESTADOS_HITO.has(estado)) {
+        throw new Error('CHECK constraint failed: REGISTRO_HITO.estado');
+      }
+      const fechaNorm = fechaConsecucion ?? null;
+      if (
+        (estado === 'Pendiente' && fechaNorm !== null) ||
+        (estado === 'Alcanzado' && fechaNorm === null)
+      ) {
+        throw new Error('CHECK constraint failed: REGISTRO_HITO.estado/fechaConsecucion');
+      }
       this.state.sequences.REGISTRO_HITO = Math.max(
         this.state.sequences.REGISTRO_HITO,
         idRegistroHito
@@ -429,7 +546,7 @@ export class InMemorySqliteDatabase {
         idInfante,
         idHito,
         estado,
-        fechaConsecucion: fechaConsecucion ?? null,
+        fechaConsecucion: fechaNorm,
         observaciones: observaciones ?? null,
       });
       return { lastInsertRowId: idRegistroHito, changes: 1 };
@@ -493,6 +610,21 @@ export class InMemorySqliteDatabase {
       ];
       const med = this.state.MEDICION_SOMATOMETRICA.find((m) => m.idMedicion === idMedicion);
       if (!med) return { lastInsertRowId: 0, changes: 0 };
+      if (pesoKg <= 0 || tallaCm <= 0 || perimetroCefalicoCm <= 0) {
+        throw new Error('CHECK constraint failed: valores somatométricos positivos');
+      }
+      if (
+        this.state.MEDICION_SOMATOMETRICA.some(
+          (m) =>
+            m.idInfante === med.idInfante &&
+            m.fechaMedicion === fechaMedicion &&
+            m.idMedicion !== idMedicion
+        )
+      ) {
+        throw new Error(
+          'UNIQUE constraint failed: MEDICION_SOMATOMETRICA.idInfante, MEDICION_SOMATOMETRICA.fechaMedicion'
+        );
+      }
       med.fechaMedicion = fechaMedicion;
       med.pesoKg = pesoKg;
       med.tallaCm = tallaCm;
@@ -852,9 +984,10 @@ export class InMemorySqliteDatabase {
         .map((r) => ({ ...r })) as T[];
     }
     if (q.includes('FROM REGISTRO_VACUNACION rv INNER JOIN VACUNA v')) {
-      const joined = this.state.REGISTRO_VACUNACION.map((rv) => {
-        const v = this.state.VACUNA.find((item) => item.idVacuna === rv.idVacuna)!;
-        return {
+      const joined = this.state.REGISTRO_VACUNACION.flatMap((rv) => {
+        const v = this.state.VACUNA.find((item) => item.idVacuna === rv.idVacuna);
+        if (!v) return [];
+        return [{
           idRegistroVacuna: rv.idRegistroVacuna,
           idInfante: rv.idInfante,
           idVacuna: rv.idVacuna,
@@ -868,7 +1001,7 @@ export class InMemorySqliteDatabase {
           lote: rv.lote,
           lugarAplicacion: rv.lugarAplicacion,
           observaciones: rv.observaciones,
-        };
+        }];
       });
 
       if (q.includes('WHERE rv.idRegistroVacuna = ?')) {
@@ -922,9 +1055,10 @@ export class InMemorySqliteDatabase {
         .map((r) => ({ ...r })) as T[];
     }
     if (q.includes('FROM REGISTRO_HITO rh INNER JOIN HITO_DESARROLLO h')) {
-      const joined = this.state.REGISTRO_HITO.map((rh) => {
-        const h = this.state.HITO_DESARROLLO.find((item) => item.idHito === rh.idHito)!;
-        return {
+      const joined = this.state.REGISTRO_HITO.flatMap((rh) => {
+        const h = this.state.HITO_DESARROLLO.find((item) => item.idHito === rh.idHito);
+        if (!h) return [];
+        return [{
           idRegistroHito: rh.idRegistroHito,
           idInfante: rh.idInfante,
           idHito: rh.idHito,
@@ -934,7 +1068,7 @@ export class InMemorySqliteDatabase {
           estado: rh.estado,
           fechaConsecucion: rh.fechaConsecucion,
           observaciones: rh.observaciones,
-        };
+        }];
       });
 
       if (q.includes('WHERE rh.idRegistroHito = ?')) {

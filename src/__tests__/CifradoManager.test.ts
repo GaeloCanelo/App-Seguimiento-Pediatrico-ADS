@@ -46,6 +46,53 @@ describe('CifradoManager (AES-256-GCM + PBKDF2-SHA256)', () => {
       await expect(otraInstancia.descifrarTexto(cifrado1)).resolves.toBe(textoOriginal);
     });
 
+    it('en llamadas concurrentes en frío genera y almacena una única llave maestra de 32 bytes sin race condition', async () => {
+      const getImpl = SecureStore.getItemAsync as jest.Mock;
+      const setImpl = SecureStore.setItemAsync as jest.Mock;
+
+      getImpl.mockImplementationOnce(async (key: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return storeMemoria.get(key) ?? null;
+      });
+      setImpl.mockImplementationOnce(async (key: string, value: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        storeMemoria.set(key, value);
+      });
+
+      const manager = new CifradoManager();
+      const [c1, c2, c3] = await Promise.all([
+        manager.cifrarTexto('Dato concurrente 1'),
+        manager.cifrarTexto('Dato concurrente 2'),
+        manager.cifrarTexto('Dato concurrente 3'),
+      ]);
+
+      expect(SecureStore.getItemAsync).toHaveBeenCalledTimes(1);
+      expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(1);
+
+      const llaveGuardada = storeMemoria.get('ads_pediatrico_aes256_master_key_v1');
+      expect(llaveGuardada).toBeDefined();
+      expect(llaveGuardada).toHaveLength(64);
+
+      const instanciaNueva = new CifradoManager();
+      await expect(instanciaNueva.descifrarTexto(c1)).resolves.toBe('Dato concurrente 1');
+      await expect(instanciaNueva.descifrarTexto(c2)).resolves.toBe('Dato concurrente 2');
+      await expect(instanciaNueva.descifrarTexto(c3)).resolves.toBe('Dato concurrente 3');
+    });
+
+    it('rechaza una llave maestra persistida con longitud distinta a 32 bytes y permite reintentar luego', async () => {
+      storeMemoria.set('ads_pediatrico_aes256_master_key_v1', 'aabbcc');
+      const manager = new CifradoManager();
+
+      await expect(manager.cifrarTexto('Dato')).rejects.toThrow(
+        'La llave maestra almacenada tiene una longitud inválida.'
+      );
+
+      // Al corregirse el almacenamiento, llaveEnCurso no queda bloqueada y permite continuar
+      storeMemoria.delete('ads_pediatrico_aes256_master_key_v1');
+      const cifrado = await manager.cifrarTexto('Recuperado');
+      await expect(manager.descifrarTexto(cifrado)).resolves.toBe('Recuperado');
+    });
+
     it('devuelve sin modificar cadenas en texto plano que no tienen prefijo enc:v1:', async () => {
       const manager = new CifradoManager();
       await expect(manager.descifrarTexto('Sin cifrado previo')).resolves.toBe(
@@ -120,6 +167,58 @@ describe('CifradoManager (AES-256-GCM + PBKDF2-SHA256)', () => {
       expect(() =>
         manager.descifrarConContrasena(JSON.stringify(paqueteValido), 'Clave1234')
       ).toThrow('Contraseña incorrecta o archivo de respaldo alterado.');
+    });
+
+    it('lanza error amigable E07 ante sal hex corrupta, nonce != 12 bytes o ciphertext malformado', () => {
+      const manager = new CifradoManager();
+      const paqueteBase = JSON.parse(
+        manager.cifrarConContrasena('{"secreto":1}', 'ClaveSegura2026!')
+      );
+      const mensajeEsperado = 'Contraseña incorrecta o archivo de respaldo alterado.';
+
+      // Sal con caracteres hex inválidos
+      expect(() =>
+        manager.descifrarConContrasena(
+          JSON.stringify({ ...paqueteBase, sal: 'zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz' }),
+          'ClaveSegura2026!'
+        )
+      ).toThrow(mensajeEsperado);
+
+      // Sal con longitud != 16 bytes
+      expect(() =>
+        manager.descifrarConContrasena(
+          JSON.stringify({ ...paqueteBase, sal: '00112233' }),
+          'ClaveSegura2026!'
+        )
+      ).toThrow(mensajeEsperado);
+
+      // Nonce con longitud != 12 bytes (8 bytes y 16 bytes)
+      expect(() =>
+        manager.descifrarConContrasena(
+          JSON.stringify({ ...paqueteBase, nonce: '0011223344556677' }),
+          'ClaveSegura2026!'
+        )
+      ).toThrow(mensajeEsperado);
+      expect(() =>
+        manager.descifrarConContrasena(
+          JSON.stringify({ ...paqueteBase, nonce: '00'.repeat(16) }),
+          'ClaveSegura2026!'
+        )
+      ).toThrow(mensajeEsperado);
+
+      // Ciphertext no hexadecimal o truncado
+      expect(() =>
+        manager.descifrarConContrasena(
+          JSON.stringify({ ...paqueteBase, datos: 'no-hex-!!' }),
+          'ClaveSegura2026!'
+        )
+      ).toThrow(mensajeEsperado);
+      expect(() =>
+        manager.descifrarConContrasena(
+          JSON.stringify({ ...paqueteBase, datos: '0011' }),
+          'ClaveSegura2026!'
+        )
+      ).toThrow(mensajeEsperado);
     });
   });
 });
