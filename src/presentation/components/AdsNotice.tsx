@@ -68,7 +68,7 @@ export function AdsNotice({
       <View style={styles.content}>
         <Text style={[AdsTypography.label, { color: colors.ink }]}>{title}</Text>
         {body ? (
-          <Text style={[styles.bodyText, { color: colors.muted }]}>{body}</Text>
+          <Text style={[styles.bodyText, { color: colors.ink }]}>{body}</Text>
         ) : null}
         {children}
       </View>

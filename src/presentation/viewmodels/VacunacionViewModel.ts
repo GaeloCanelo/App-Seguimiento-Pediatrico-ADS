@@ -4,9 +4,10 @@
  * para actualizar el esquema y el resumen global en < 1 s.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { calcularEdadActual, EstadoVacuna, Infante } from '../../domain/models/types';
 import {
+  AvanceEtapaVacuna,
   AvanceVacunacion,
   ETAPAS_VACUNACION,
   EtapaVacunacion,
@@ -142,6 +143,7 @@ export interface UseVacunacionViewModelResult {
   estadoSeleccionado: FiltroEstadoVacunaUI;
   setEtapaSeleccionada: (etapa: FiltroEtapaVacunaUI) => void;
   setEstadoSeleccionado: (estado: FiltroEstadoVacunaUI) => void;
+  limpiarFiltros: () => void;
   cargando: boolean;
   guardando: boolean;
   error: string | null;
@@ -164,6 +166,32 @@ const AVANCE_VACIO: AvanceVacunacion = {
   },
 };
 
+function calcularAvanceVacunacionDesdeLista(esquema: VacunaConRegistro[]): AvanceVacunacion {
+  const total = esquema.length;
+  const completados = esquema.filter((item) => item.estado === 'Aplicada').length;
+  const pendientes = total - completados;
+
+  const porEtapa = {} as Record<EtapaVacunacion, AvanceEtapaVacuna>;
+  for (const etapa of ETAPAS_VACUNACION) {
+    const itemsEtapa = esquema.filter((item) => item.etapaEtiqueta === etapa);
+    const totalEtapa = itemsEtapa.length;
+    const compEtapa = itemsEtapa.filter((item) => item.estado === 'Aplicada').length;
+    porEtapa[etapa] = {
+      completados: compEtapa,
+      total: totalEtapa,
+      porcentaje: totalEtapa > 0 ? Math.round((compEtapa / totalEtapa) * 100) : 0,
+    };
+  }
+
+  return {
+    completados,
+    pendientes,
+    total,
+    porcentaje: total > 0 ? Math.round((completados / total) * 100) : 0,
+    porEtapa,
+  };
+}
+
 export function useVacunacionViewModel(): UseVacunacionViewModelResult {
   const { infanteActivo, recargar: recargarResumenGlobal } = useActiveInfant();
   const [esquemaCompleto, setEsquemaCompleto] = useState<VacunaConRegistro[]>([]);
@@ -174,10 +202,23 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
   const [guardando, setGuardando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const requestSeqRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const cargarEsquema = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+
     if (!infanteActivo) {
       setEsquemaCompleto([]);
       setAvance(AVANCE_VACIO);
+      setError(null);
       setCargando(false);
       return;
     }
@@ -185,26 +226,36 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
     setCargando(true);
     setError(null);
     try {
-      const [lista, resumenAvance] = await Promise.all([
-        vacunacionService.listarEsquema(infanteActivo.idInfante),
-        vacunacionService.calcularAvance(infanteActivo.idInfante),
-      ]);
+      const lista = await vacunacionService.listarEsquema(infanteActivo.idInfante);
+      if (!mountedRef.current || seq !== requestSeqRef.current) {
+        return;
+      }
       setEsquemaCompleto(lista);
-      setAvance(resumenAvance);
+      setAvance(calcularAvanceVacunacionDesdeLista(lista));
     } catch (err) {
+      if (!mountedRef.current || seq !== requestSeqRef.current) {
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
           : 'No fue posible cargar el esquema de vacunación.'
       );
     } finally {
-      setCargando(false);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setCargando(false);
+      }
     }
   }, [infanteActivo?.idInfante]);
 
   useEffect(() => {
     void cargarEsquema();
   }, [cargarEsquema]);
+
+  const limpiarFiltros = useCallback(() => {
+    setEtapaSeleccionada('Todas');
+    setEstadoSeleccionado('Todas');
+  }, []);
 
   const dosisFiltradas = useMemo(() => {
     const estadoDb = vacunacionViewModel.mapearEstadoFiltro(estadoSeleccionado);
@@ -302,6 +353,7 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
     estadoSeleccionado,
     setEtapaSeleccionada,
     setEstadoSeleccionado,
+    limpiarFiltros,
     cargando,
     guardando,
     error,

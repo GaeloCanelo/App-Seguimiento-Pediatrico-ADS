@@ -1,10 +1,10 @@
-import React, { createContext, useContext } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import React, { createContext, useCallback, useContext, useRef } from 'react';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import {
   BottomTabScreenProps,
   createBottomTabNavigator,
 } from '@react-navigation/bottom-tabs';
-import { NavigatorScreenParams } from '@react-navigation/native';
+import { NavigatorScreenParams, useFocusEffect } from '@react-navigation/native';
 import {
   createNativeStackNavigator,
   NativeStackNavigationProp,
@@ -13,10 +13,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MedicionSomatometrica } from '../../domain/models/types';
 import { HitoConRegistro } from '../../domain/services/HitoService';
+import { perfilService } from '../../domain/services/PerfilService';
 import { ResultadoGeneracionReporte } from '../../domain/services/ReporteService';
 import { VacunaConRegistro } from '../../domain/services/VacunacionService';
 import { AdsIcon } from '../components/AdsIcon';
 import { AdsIconName } from '../components/iconRegistry';
+import { ToastProvider, useAdsToast } from '../components/ToastContext';
 import { useActiveInfant } from '../context/ActiveInfantContext';
 import { AparienciaScreen } from '../screens/AparienciaScreen';
 import {
@@ -87,7 +89,7 @@ export type MasStackParamList = {
   Mas: undefined;
   ConsultarPerfil: { idInfante?: number } | undefined;
   EditarPerfil: { idInfante?: number } | undefined;
-  ReportePdf: undefined;
+  ReportePdf: { origen?: 'Inicio' | 'Mas' } | undefined;
   VistaPreviaPdf: { resultado: ResultadoGeneracionReporte };
   Respaldo: undefined;
   CrearRespaldo: undefined;
@@ -145,6 +147,7 @@ function InicioStackNavigator({
   navigation: tabNavigation,
 }: BottomTabScreenProps<MainTabParamList, 'Inicio'>) {
   const { colors } = useAdsTheme();
+  const { showToast } = useAdsToast();
   const rootNavigation = useRootNavigation();
   const { resumenActivo } = useActiveInfant();
 
@@ -175,6 +178,7 @@ function InicioStackNavigator({
             onIrAReportes={() =>
               tabNavigation.navigate('Mas', {
                 screen: 'ReportePdf',
+                params: { origen: 'Inicio' },
                 initial: false,
               })
             }
@@ -201,8 +205,12 @@ function InicioStackNavigator({
             idInfante={route.params?.idInfante}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
+            onGuardado={() => {
+              showToast('Perfil actualizado correctamente.', 'success');
+              navigation.goBack();
+            }}
             onEliminado={(siguienteActivo) => {
+              showToast('Perfil eliminado correctamente.', 'info');
               if (!siguienteActivo) {
                 rootNavigation.reset({
                   index: 0,
@@ -221,6 +229,7 @@ function InicioStackNavigator({
 
 function CrecimientoStackNavigator() {
   const { colors } = useAdsTheme();
+  const { showToast } = useAdsToast();
   const rootNavigation = useRootNavigation();
 
   return (
@@ -259,7 +268,10 @@ function CrecimientoStackNavigator() {
             fechaInicial={route.params?.fechaInicial}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
+            onGuardado={() => {
+              showToast('Medición registrada correctamente.', 'success');
+              navigation.goBack();
+            }}
             onIrAEditarExistente={(medicion) =>
               navigation.replace('EditarMedicion', {
                 idMedicion: medicion.idMedicion,
@@ -282,7 +294,10 @@ function CrecimientoStackNavigator() {
                 medicion,
               })
             }
-            onEliminado={() => navigation.goBack()}
+            onEliminado={() => {
+              showToast('Medición eliminada.', 'info');
+              navigation.goBack();
+            }}
           />
         )}
       </CrecimientoStack.Screen>
@@ -294,8 +309,14 @@ function CrecimientoStackNavigator() {
             medicion={route.params?.medicion}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
-            onEliminado={() => navigation.popToTop()}
+            onGuardado={() => {
+              showToast('Medición actualizada correctamente.', 'success');
+              navigation.goBack();
+            }}
+            onEliminado={() => {
+              showToast('Medición eliminada.', 'info');
+              navigation.popToTop();
+            }}
             onIrAEditarOtra={(medicion) =>
               navigation.replace('EditarMedicion', {
                 idMedicion: medicion.idMedicion,
@@ -311,6 +332,7 @@ function CrecimientoStackNavigator() {
 
 function VacunasStackNavigator() {
   const { colors } = useAdsTheme();
+  const { showToast } = useAdsToast();
   const rootNavigation = useRootNavigation();
 
   return (
@@ -348,7 +370,10 @@ function VacunasStackNavigator() {
             vacunaInicial={route.params.vacunaInicial}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
+            onGuardado={() => {
+              showToast('Vacuna registrada correctamente.', 'success');
+              navigation.goBack();
+            }}
           />
         )}
       </VacunasStack.Screen>
@@ -382,8 +407,14 @@ function VacunasStackNavigator() {
             vacunaInicial={route.params.vacunaInicial}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
-            onEliminado={() => navigation.popToTop()}
+            onGuardado={() => {
+              showToast('Vacuna actualizada correctamente.', 'success');
+              navigation.goBack();
+            }}
+            onEliminado={() => {
+              showToast('Dosis revertida a pendiente.', 'info');
+              navigation.popToTop();
+            }}
           />
         )}
       </VacunasStack.Screen>
@@ -393,6 +424,7 @@ function VacunasStackNavigator() {
 
 function HitosStackNavigator() {
   const { colors } = useAdsTheme();
+  const { showToast } = useAdsToast();
   const rootNavigation = useRootNavigation();
 
   return (
@@ -430,7 +462,10 @@ function HitosStackNavigator() {
             hitoInicial={route.params.hitoInicial}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
+            onGuardado={() => {
+              showToast('Hito marcado como alcanzado.', 'success');
+              navigation.goBack();
+            }}
           />
         )}
       </HitosStack.Screen>
@@ -464,8 +499,14 @@ function HitosStackNavigator() {
             hitoInicial={route.params.hitoInicial}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
-            onDesmarcado={() => navigation.popToTop()}
+            onGuardado={() => {
+              showToast('Hito actualizado correctamente.', 'success');
+              navigation.goBack();
+            }}
+            onDesmarcado={() => {
+              showToast('Hito revertido a pendiente.', 'info');
+              navigation.popToTop();
+            }}
           />
         )}
       </HitosStack.Screen>
@@ -473,10 +514,50 @@ function HitosStackNavigator() {
   );
 }
 
-function MasStackNavigator() {
+function ReportePdfRoute({
+  origen,
+  onBackToMas,
+  onBackToInicio,
+  onGenerado,
+}: {
+  origen?: 'Inicio' | 'Mas';
+  onBackToMas: () => void;
+  onBackToInicio: () => void;
+  onGenerado: (resultado: ResultadoGeneracionReporte) => void;
+}) {
+  const handleBack = useCallback(() => {
+    if (origen === 'Inicio') {
+      onBackToInicio();
+      return;
+    }
+    onBackToMas();
+  }, [origen, onBackToInicio, onBackToMas]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (origen !== 'Inicio') {
+        return undefined;
+      }
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        onBackToInicio();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [origen, onBackToInicio])
+  );
+
+  return <ReportePdfScreen onBack={handleBack} onGenerado={onGenerado} />;
+}
+
+function MasStackNavigator({
+  navigation: tabNavigation,
+}: BottomTabScreenProps<MainTabParamList, 'Mas'>) {
   const { colors } = useAdsTheme();
+  const { showToast } = useAdsToast();
   const rootNavigation = useRootNavigation();
   const { resumenActivo, perfiles } = useActiveInfant();
+  const perfilesRef = useRef(perfiles);
+  perfilesRef.current = perfiles;
 
   return (
     <MasStack.Navigator
@@ -498,7 +579,9 @@ function MasStackNavigator() {
                 rootNavigation.navigate('ElegirInfante');
               }
             }}
-            onOpenReportePdf={() => navigation.navigate('ReportePdf')}
+            onOpenReportePdf={() =>
+              navigation.navigate('ReportePdf', { origen: 'Mas' })
+            }
             onOpenRespaldo={() => navigation.navigate('Respaldo')}
             onOpenApariencia={() => navigation.navigate('Apariencia')}
           />
@@ -524,8 +607,12 @@ function MasStackNavigator() {
             idInfante={route.params?.idInfante}
             onBack={() => navigation.goBack()}
             onCancelar={() => navigation.goBack()}
-            onGuardado={() => navigation.goBack()}
+            onGuardado={() => {
+              showToast('Perfil actualizado correctamente.', 'success');
+              navigation.goBack();
+            }}
             onEliminado={(siguienteActivo) => {
+              showToast('Perfil eliminado correctamente.', 'info');
               if (!siguienteActivo) {
                 rootNavigation.reset({
                   index: 0,
@@ -540,9 +627,23 @@ function MasStackNavigator() {
       </MasStack.Screen>
 
       <MasStack.Screen name="ReportePdf">
-        {({ navigation }) => (
-          <ReportePdfScreen
-            onBack={() => navigation.goBack()}
+        {({ navigation, route }) => (
+          <ReportePdfRoute
+            origen={route.params?.origen}
+            onBackToMas={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate('Mas');
+              }
+            }}
+            onBackToInicio={() => {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Mas' }],
+              });
+              tabNavigation.navigate('Inicio', { screen: 'Resumen' });
+            }}
             onGenerado={(resultado) =>
               navigation.navigate('VistaPreviaPdf', { resultado })
             }
@@ -583,15 +684,19 @@ function MasStackNavigator() {
         {({ navigation }) => (
           <RestaurarRespaldoScreen
             onBack={() => navigation.goBack()}
-            onRestaurado={() => {
-              if (perfiles.length === 0) {
-                rootNavigation.reset({
-                  index: 0,
-                  routes: [{ name: 'ElegirInfante' }],
-                });
-                return;
+            onRestaurado={async () => {
+              let totalPerfiles = perfilesRef.current.length;
+              try {
+                const lista = await perfilService.listarPerfiles();
+                totalPerfiles = lista.length;
+              } catch {
+                // Fallback al conteo más reciente en memoria
               }
-              navigation.popToTop();
+              showToast('Respaldo restaurado correctamente.', 'success');
+              rootNavigation.reset({
+                index: 0,
+                routes: [{ name: totalPerfiles > 0 ? 'MainTabs' : 'ElegirInfante' }],
+              });
             }}
           />
         )}
@@ -665,8 +770,9 @@ function MainTabsNavigator({
   );
 }
 
-export function AppNavigator() {
+function AppNavigatorContent() {
   const { colors } = useAdsTheme();
+  const { showToast } = useAdsToast();
   const { cargando, perfiles, resumenActivo, cuidadorPrincipal } = useActiveInfant();
 
   if (cargando) {
@@ -734,18 +840,27 @@ export function AppNavigator() {
             idCuidadorExistente={route.params?.idCuidadorExistente}
             onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}
             onCancelar={navigation.canGoBack() ? () => navigation.goBack() : undefined}
-            onGuardado={() =>
+            onGuardado={() => {
+              showToast('Perfil guardado correctamente.', 'success');
               navigation.reset({
                 index: 0,
                 routes: [{ name: 'MainTabs' }],
-              })
-            }
+              });
+            }}
           />
         )}
       </RootStack.Screen>
 
       <RootStack.Screen name="MainTabs" component={MainTabsNavigator} />
     </RootStack.Navigator>
+  );
+}
+
+export function AppNavigator() {
+  return (
+    <ToastProvider>
+      <AppNavigatorContent />
+    </ToastProvider>
   );
 }
 

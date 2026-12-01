@@ -6,6 +6,7 @@ import {
   Text,
   TextStyle,
   TouchableOpacity,
+  useWindowDimensions,
   ViewStyle,
 } from 'react-native';
 import { useAdsTheme } from '../theme/ThemeContext';
@@ -21,6 +22,7 @@ export interface AdsButtonProps {
   variant?: AdsButtonVariant;
   disabled?: boolean;
   loading?: boolean;
+  compact?: boolean;
   leftIcon?: AdsIconName;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
@@ -38,6 +40,7 @@ export function AdsButton({
   variant = 'primary',
   disabled = false,
   loading = false,
+  compact = false,
   leftIcon,
   style,
   textStyle,
@@ -45,6 +48,8 @@ export function AdsButton({
   testID,
 }: AdsButtonProps) {
   const { colors, resolvedTheme } = useAdsTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const isCompactLayout = compact || windowWidth < 390;
 
   const isLoading = loading || variant === 'loading';
   const isDisabled = disabled || variant === 'disabled' || isLoading;
@@ -96,6 +101,8 @@ export function AdsButton({
         {
           backgroundColor: currentPalette.backgroundColor,
           borderColor: currentPalette.borderColor,
+          paddingHorizontal: isCompactLayout ? AdsSpacing.md : AdsSpacing.xl,
+          gap: isCompactLayout ? 6 : AdsSpacing.sm,
           opacity: isLoading ? 0.85 : effectiveVariant === 'disabled' ? 0.75 : 1,
         },
         style,
@@ -113,6 +120,8 @@ export function AdsButton({
           textStyle,
         ]}
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
       >
         {title}
       </Text>
@@ -136,5 +145,6 @@ const styles = StyleSheet.create({
     ...AdsTypography.body,
     fontWeight: '700',
     textAlign: 'center',
+    flexShrink: 1,
   },
 });

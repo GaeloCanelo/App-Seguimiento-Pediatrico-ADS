@@ -243,6 +243,7 @@ export interface UseCrecimientoViewModelResult {
 
 export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
   const { infanteActivo, resumenActivo, recargar } = useActiveInfant();
+  const idInfanteActivo = infanteActivo?.idInfante ?? null;
 
   const [historialCompleto, setHistorialCompleto] = useState<MedicionSomatometrica[]>([]);
   const [historial, setHistorial] = useState<MedicionSomatometrica[]>([]);
@@ -251,16 +252,25 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
   const [periodo, setPeriodo] = useState<PeriodoGrafica>('todo');
   const [fechaInicioFiltro, setFechaInicioFiltro] = useState<string>('');
   const [fechaFinFiltro, setFechaFinFiltro] = useState<string>('');
+  const [infanteCargadoId, setInfanteCargadoId] = useState<number | null>(null);
   const [cargando, setCargando] = useState<boolean>(true);
   const [guardando, setGuardando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const requestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const cargarDatos = useCallback(async () => {
     const seq = ++requestSeqRef.current;
 
-    if (!infanteActivo) {
+    if (!idInfanteActivo) {
       setHistorialCompleto([]);
       setHistorial([]);
       setSerieGrafica({
@@ -271,6 +281,7 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
           OPCIONES_METRICA.find((m) => m.key === metrica)?.label ?? 'Peso',
         unidad: metrica === 'peso' ? 'kg' : 'cm',
       });
+      setInfanteCargadoId(null);
       setError(null);
       setCargando(false);
       return;
@@ -287,14 +298,14 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
       );
 
       const [completo, filtrado, serie] = await Promise.all([
-        crecimientoService.listarHistorial(infanteActivo.idInfante),
+        crecimientoService.listarHistorial(idInfanteActivo),
         crecimientoService.listarHistorial(
-          infanteActivo.idInfante,
+          idInfanteActivo,
           rango.inicio,
           rango.fin
         ),
         crecimientoService.obtenerSerieGrafica(
-          infanteActivo.idInfante,
+          idInfanteActivo,
           metrica,
           periodo,
           fechaInicioFiltro,
@@ -302,15 +313,16 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
         ),
       ]);
 
-      if (seq !== requestSeqRef.current) {
+      if (!mountedRef.current || seq !== requestSeqRef.current) {
         return;
       }
 
       setHistorialCompleto(completo);
       setHistorial(filtrado);
       setSerieGrafica(serie);
+      setInfanteCargadoId(idInfanteActivo);
     } catch (err) {
-      if (seq !== requestSeqRef.current) {
+      if (!mountedRef.current || seq !== requestSeqRef.current) {
         return;
       }
       setError(
@@ -319,12 +331,12 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
           : 'No se pudo cargar el historial de crecimiento.'
       );
     } finally {
-      if (seq === requestSeqRef.current) {
+      if (mountedRef.current && seq === requestSeqRef.current) {
         setCargando(false);
       }
     }
   }, [
-    infanteActivo,
+    idInfanteActivo,
     metrica,
     periodo,
     fechaInicioFiltro,
@@ -333,7 +345,7 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
 
   useEffect(() => {
     void cargarDatos();
-  }, [cargarDatos, resumenActivo?.ultimaMedicion?.idMedicion]);
+  }, [cargarDatos]);
 
   const aplicarRangoPersonalizado = useCallback((inicio: string, fin: string) => {
     setFechaInicioFiltro(inicio);
@@ -449,6 +461,11 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
       setError(null);
       try {
         await crecimientoService.eliminarMedicion(idMedicion);
+        setHistorialCompleto((prev) => prev.filter((item) => item.idMedicion !== idMedicion));
+        setHistorial((prev) => prev.filter((item) => item.idMedicion !== idMedicion));
+        if (idInfanteActivo) {
+          setInfanteCargadoId(idInfanteActivo);
+        }
         await Promise.all([cargarDatos(), recargar()]);
       } catch (err) {
         setError(
@@ -461,13 +478,18 @@ export function useCrecimientoViewModel(): UseCrecimientoViewModelResult {
         setGuardando(false);
       }
     },
-    [cargarDatos, recargar]
+    [cargarDatos, idInfanteActivo, recargar]
   );
 
-  const ultimaMedicion = useMemo(
-    () => historialCompleto[0] ?? resumenActivo?.ultimaMedicion ?? null,
-    [historialCompleto, resumenActivo?.ultimaMedicion]
-  );
+  const ultimaMedicion = useMemo(() => {
+    if (!idInfanteActivo) {
+      return null;
+    }
+    if (infanteCargadoId === idInfanteActivo) {
+      return historialCompleto[0] ?? null;
+    }
+    return historialCompleto[0] ?? resumenActivo?.ultimaMedicion ?? null;
+  }, [idInfanteActivo, infanteCargadoId, historialCompleto, resumenActivo?.ultimaMedicion]);
 
   return {
     infanteActivo,

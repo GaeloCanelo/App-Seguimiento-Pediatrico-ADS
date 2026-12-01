@@ -446,6 +446,19 @@ export function GrowthChart({
           {/* Puntos tocables */}
           {geometry.coords.map((coord) => {
             const isSelected = coord.punto.idMedicion === selectedPoint?.idMedicion;
+            const nearRightEdge = !singlePoint && coord.x > chartWidth - CHART_PADDING.right - 28;
+            const nearLeftEdge = !singlePoint && coord.x < CHART_PADDING.left + 28;
+            const valueTextAnchor = nearRightEdge
+              ? 'end'
+              : nearLeftEdge
+                ? 'start'
+                : 'middle';
+            const valueTextX = nearRightEdge
+              ? Math.min(coord.x + 4, chartWidth - 6)
+              : nearLeftEdge
+                ? Math.max(coord.x - 4, CHART_PADDING.left)
+                : coord.x;
+
             return (
               <G key={`pt-${coord.punto.idMedicion}`}>
                 {isSelected ? (
@@ -467,12 +480,12 @@ export function GrowthChart({
                 />
                 {singlePoint || isSelected ? (
                   <SvgText
-                    x={coord.x}
+                    x={valueTextX}
                     y={Math.max(coord.y - 12, 13)}
                     fill={colors.ink}
                     fontSize={11}
                     fontWeight="700"
-                    textAnchor="middle"
+                    textAnchor={valueTextAnchor}
                   >
                     {`${formatearNumeroMedicion(coord.punto.valor, 2)} ${serie.unidad}`}
                   </SvgText>

@@ -6,6 +6,7 @@ import {
   TextInput,
   TextInputProps,
   TextStyle,
+  TouchableOpacity,
   View,
   ViewStyle,
 } from 'react-native';
@@ -22,6 +23,7 @@ export interface AdsFieldProps extends Omit<TextInputProps, 'style'> {
   error?: string | null;
   helperText?: string;
   showCounter?: boolean;
+  showPasswordToggle?: boolean;
   leftIcon?: AdsIconName;
   rightAccessory?: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
@@ -40,6 +42,7 @@ export function AdsField({
   error,
   helperText,
   showCounter,
+  showPasswordToggle,
   leftIcon,
   rightAccessory,
   containerStyle,
@@ -56,6 +59,11 @@ export function AdsField({
 }: AdsFieldProps) {
   const { colors } = useAdsTheme();
   const [focused, setFocused] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+
+  const isSecureField = Boolean(secureTextEntry);
+  const canTogglePassword = isSecureField && (showPasswordToggle ?? true);
+  const resolvedSecureTextEntry = isSecureField && !passwordVisible;
 
   const hasError = Boolean(error && error.trim().length > 0);
   const mostrarContador =
@@ -99,7 +107,7 @@ export function AdsField({
           {...rest}
           value={value}
           maxLength={maxLength}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={resolvedSecureTextEntry}
           editable={editable}
           multiline={multiline}
           keyboardType={resolvedKeyboardType}
@@ -129,6 +137,26 @@ export function AdsField({
           <View style={[styles.unitBadge, { backgroundColor: colors.soft }]}>
             <Text style={[AdsTypography.label, { color: colors.muted }]}>{unit}</Text>
           </View>
+        ) : null}
+
+        {canTogglePassword ? (
+          <TouchableOpacity
+            onPress={() => setPasswordVisible((prev) => !prev)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={
+              passwordVisible ? `Ocultar ${label}` : `Mostrar ${label}`
+            }
+            accessibilityState={{ checked: passwordVisible }}
+            testID={rest.testID ? `${rest.testID}-toggle` : undefined}
+            style={styles.passwordToggle}
+          >
+            <AdsIcon
+              name={passwordVisible ? 'eye-off' : 'eye'}
+              size={20}
+              color={colors.muted}
+            />
+          </TouchableOpacity>
         ) : null}
 
         {rightAccessory}
@@ -182,6 +210,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: AdsSpacing.sm,
     paddingVertical: AdsSpacing.xs,
     borderRadius: 10,
+  },
+  passwordToggle: {
+    minWidth: AdsTouchTarget.minIOS,
+    minHeight: AdsTouchTarget.minIOS,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -AdsSpacing.xs,
   },
   feedbackText: {
     ...AdsTypography.label,

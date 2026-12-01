@@ -3,7 +3,15 @@
  * Permite que toda la aplicación refleje cambios de perfil o avances en < 1 s.
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActualizarCuidadorInput,
   CrearCuidadorInput,
@@ -50,16 +58,31 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
   const [cuidadorPrincipal, setCuidadorPrincipal] = useState<Cuidador | null>(null);
   const [cargando, setCargando] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const requestSeqRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const sincronizarEstado = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     const [lista, activo, principal] = await Promise.all([
       perfilService.listarPerfiles(),
       perfilService.obtenerResumenActivo(),
       perfilService.obtenerCuidadorPrincipal(),
     ]);
+    if (!mountedRef.current || seq !== requestSeqRef.current) {
+      return null;
+    }
+    const resuelto = activo ?? lista[0] ?? null;
     setPerfiles(lista);
-    setResumenActivo(activo ?? lista[0] ?? null);
+    setResumenActivo(resuelto);
     setCuidadorPrincipal(principal);
+    return { lista, activo: resuelto, principal };
   }, []);
 
   const recargar = useCallback(async () => {
@@ -67,11 +90,15 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
       setError(null);
       await sincronizarEstado();
     } catch (err) {
-      const mensaje =
-        err instanceof Error ? err.message : 'No se pudieron cargar los perfiles locales.';
-      setError(mensaje);
+      if (mountedRef.current) {
+        const mensaje =
+          err instanceof Error ? err.message : 'No se pudieron cargar los perfiles locales.';
+        setError(mensaje);
+      }
     } finally {
-      setCargando(false);
+      if (mountedRef.current) {
+        setCargando(false);
+      }
     }
   }, [sincronizarEstado]);
 
@@ -107,8 +134,12 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
     async (idInfante: number) => {
       setError(null);
       const nuevoActivo = await perfilService.cambiarInfanteActivo(idInfante);
-      await sincronizarEstado();
-      return nuevoActivo;
+      const estado = await sincronizarEstado();
+      return (
+        estado?.lista.find((item) => item.infante.idInfante === idInfante) ??
+        estado?.activo ??
+        nuevoActivo
+      );
     },
     [sincronizarEstado]
   );
@@ -120,8 +151,11 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
     ) => {
       setError(null);
       const creado = await perfilService.crearPrimerPerfil(cuidador, infante);
-      await sincronizarEstado();
-      return creado;
+      const estado = await sincronizarEstado();
+      return (
+        estado?.lista.find((item) => item.infante.idInfante === creado.infante.idInfante) ??
+        creado
+      );
     },
     [sincronizarEstado]
   );
@@ -136,8 +170,11 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
         infante,
         idCuidadorExistente
       );
-      await sincronizarEstado();
-      return creado;
+      const estado = await sincronizarEstado();
+      return (
+        estado?.lista.find((item) => item.infante.idInfante === creado.infante.idInfante) ??
+        creado
+      );
     },
     [sincronizarEstado]
   );
@@ -151,8 +188,11 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
     }) => {
       setError(null);
       const actualizado = await perfilService.editarPerfil(params);
-      await sincronizarEstado();
-      return actualizado;
+      const estado = await sincronizarEstado();
+      return (
+        estado?.lista.find((item) => item.infante.idInfante === actualizado.infante.idInfante) ??
+        actualizado
+      );
     },
     [sincronizarEstado]
   );
@@ -161,8 +201,8 @@ export function ActiveInfantProvider({ children }: { children: React.ReactNode }
     async (idInfante: number) => {
       setError(null);
       const nuevoActivo = await perfilService.eliminarPerfilInfante(idInfante);
-      await sincronizarEstado();
-      return nuevoActivo;
+      const estado = await sincronizarEstado();
+      return estado ? estado.activo : nuevoActivo;
     },
     [sincronizarEstado]
   );

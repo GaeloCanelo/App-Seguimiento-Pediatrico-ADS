@@ -3,7 +3,7 @@ import { SvgXml } from 'react-native-svg';
 import { ADS_ICON_XML, AdsIconName } from './iconRegistry';
 import { useAdsTheme } from '../theme/ThemeContext';
 
-interface AdsIconProps {
+export interface AdsIconProps {
   name: AdsIconName;
   size?: number;
   color?: string;
@@ -18,10 +18,10 @@ export function AdsIcon({ name, size = 24, color }: AdsIconProps) {
 
   const xml = useMemo(() => {
     const raw = ADS_ICON_XML[name];
-    return raw
-      .replace(/stroke="#2F6BFF"/gi, `stroke="${tint}"`)
-      .replace(/stroke="#1A314D"/gi, `stroke="${tint}"`)
-      .replace(/stroke="#FFFFFF"/gi, `stroke="${tint}"`);
+    return raw.replace(
+      /stroke="(?:#2F6BFF|#1A314D|#FFFFFF|white)"/gi,
+      `stroke="${tint}"`
+    );
   }, [name, tint]);
 
   return <SvgXml xml={xml} width={size} height={size} />;

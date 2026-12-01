@@ -4,7 +4,8 @@
  * validación de contenido vacío (E06) y acciones de guardar/compartir/previsualizar.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { gestorArchivos } from '../../data/files/GestorArchivos';
 import {
   ModoRangoReporte,
   reporteService,
@@ -49,6 +50,7 @@ export interface UseReporteViewModelResult {
     contrasenaUnlock?: string
   ) => Promise<boolean>;
   limpiarResultado: () => void;
+  reiniciarFormulario: () => void;
 }
 
 export function useReporteViewModel(): UseReporteViewModelResult {
@@ -75,6 +77,16 @@ export function useReporteViewModel(): UseReporteViewModelResult {
   const [mensajeAccion, setMensajeAccion] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ResultadoGeneracionReporte | null>(null);
 
+  const requestSeqRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (infanteActivo?.fechaNacimiento) {
       setFechaInicioState(infanteActivo.fechaNacimiento);
@@ -85,15 +97,27 @@ export function useReporteViewModel(): UseReporteViewModelResult {
   }, [infanteActivo?.idInfante, infanteActivo?.fechaNacimiento]);
 
   const refrescarResumen = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+
     if (!infanteActivo) {
       setResumen(null);
+      setErrorRango(null);
+      setCargandoResumen(false);
       return;
     }
 
-    const errRango = reporteService.validarRangoFechas(modoRango, fechaInicio, fechaFin);
+    let errRango = reporteService.validarRangoFechas(modoRango, fechaInicio, fechaFin);
+    if (
+      !errRango &&
+      modoRango === 'rango' &&
+      fechaInicio.trim() < infanteActivo.fechaNacimiento
+    ) {
+      errRango = `La fecha de inicio no puede ser anterior al nacimiento del infante (${infanteActivo.fechaNacimiento}).`;
+    }
     setErrorRango(errRango);
     if (errRango) {
       setResumen(null);
+      setCargandoResumen(false);
       return;
     }
 
@@ -106,14 +130,22 @@ export function useReporteViewModel(): UseReporteViewModelResult {
         fechaInicio,
         fechaFin,
       });
+      if (!mountedRef.current || seq !== requestSeqRef.current) {
+        return;
+      }
       setResumen(info);
     } catch (err) {
+      if (!mountedRef.current || seq !== requestSeqRef.current) {
+        return;
+      }
       setErrorGlobal(
         err instanceof Error ? err.message : 'No se pudo consultar el resumen clínico.'
       );
       setResumen(null);
     } finally {
-      setCargandoResumen(false);
+      if (mountedRef.current && seq === requestSeqRef.current) {
+        setCargandoResumen(false);
+      }
     }
   }, [infanteActivo, modoRango, fechaInicio, fechaFin]);
 
@@ -168,7 +200,14 @@ export function useReporteViewModel(): UseReporteViewModelResult {
       return null;
     }
 
-    const errRango = reporteService.validarRangoFechas(modoRango, fechaInicio, fechaFin);
+    let errRango = reporteService.validarRangoFechas(modoRango, fechaInicio, fechaFin);
+    if (
+      !errRango &&
+      modoRango === 'rango' &&
+      fechaInicio.trim() < infanteActivo.fechaNacimiento
+    ) {
+      errRango = `La fecha de inicio no puede ser anterior al nacimiento del infante (${infanteActivo.fechaNacimiento}).`;
+    }
     if (errRango) {
       setErrorRango(errRango);
       return null;
@@ -272,6 +311,10 @@ export function useReporteViewModel(): UseReporteViewModelResult {
       if (!objetivo) {
         return false;
       }
+      if (objetivo.protegidoConContrasena && !contrasenaUnlock) {
+        setErrorGlobal('Ingresa la contraseña del reporte para desbloquear el PDF.');
+        return false;
+      }
       setCargandoAccionArchivo(true);
       setErrorGlobal(null);
       setMensajeAccion(null);
@@ -280,9 +323,34 @@ export function useReporteViewModel(): UseReporteViewModelResult {
           objetivo,
           contrasenaUnlock
         );
-        if (!abierto) {
-          await reporteService.compartirReporte(objetivo);
+        if (abierto) {
+          return true;
         }
+
+        if (objetivo.protegidoConContrasena && contrasenaUnlock) {
+          const paquete = await reporteService.descifrarPaqueteReporte(
+            objetivo.archivoUri,
+            contrasenaUnlock
+          );
+          const pdfTemporal = await gestorArchivos.guardarBase64EnCache(
+            paquete.nombreArchivoPdf,
+            paquete.pdfBase64,
+            'reportes_temp'
+          );
+          try {
+            await gestorArchivos.compartirArchivo(pdfTemporal.uri, {
+              mimeType: 'application/pdf',
+              dialogTitle: 'Abrir o compartir reporte pediátrico (PDF)',
+              uti: 'com.adobe.pdf',
+            });
+            setMensajeAccion('PDF desbloqueado listo para abrir o compartir.');
+          } finally {
+            gestorArchivos.eliminarSiExiste(pdfTemporal.uri);
+          }
+          return true;
+        }
+
+        await reporteService.compartirReporte(objetivo);
         return true;
       } catch (err) {
         setErrorGlobal(
@@ -301,6 +369,21 @@ export function useReporteViewModel(): UseReporteViewModelResult {
     setMensajeAccion(null);
     setErrorGlobal(null);
   }, []);
+
+  const reiniciarFormulario = useCallback(() => {
+    setModoRangoState('todo');
+    setFechaInicioState(infanteActivo?.fechaNacimiento ?? hoyIso());
+    setFechaFinState(hoyIso());
+    setProtegerConContrasenaState(false);
+    setContrasenaState('');
+    setConfirmacionContrasenaState('');
+    setErrorRango(null);
+    setErrorContrasena(null);
+    setErrorConfirmacion(null);
+    setErrorGlobal(null);
+    setMensajeAccion(null);
+    setResultado(null);
+  }, [infanteActivo?.fechaNacimiento]);
 
   return {
     infanteActivoNombre: infanteActivo?.nombreCompleto ?? '',
@@ -334,5 +417,6 @@ export function useReporteViewModel(): UseReporteViewModelResult {
     compartir,
     abrirEnDispositivo,
     limpiarResultado,
+    reiniciarFormulario,
   };
 }

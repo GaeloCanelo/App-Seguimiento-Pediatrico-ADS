@@ -26,6 +26,7 @@ export interface AdsDatePickerFieldProps {
   minDate?: string; // ISO YYYY-MM-DD
   maxDate?: string; // ISO YYYY-MM-DD
   disabled?: boolean;
+  compact?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -122,6 +123,7 @@ export function AdsDatePickerField({
   minDate,
   maxDate,
   disabled = false,
+  compact = false,
   containerStyle,
   testID,
 }: AdsDatePickerFieldProps) {
@@ -160,15 +162,29 @@ export function AdsDatePickerField({
     setModalVisible(true);
   };
 
+  const minBoundParts = useMemo(
+    () => (minDate ? parseIsoParts(minDate) : null),
+    [minDate]
+  );
+
+  const maxBoundParts = useMemo(
+    () => (maxDate ? parseIsoParts(maxDate) : null),
+    [maxDate]
+  );
+
   const minYear = useMemo(() => {
-    const parsed = minDate ? parseIsoParts(minDate) : null;
-    return parsed ? parsed.year : new Date().getFullYear() - 10;
-  }, [minDate]);
+    return minBoundParts ? minBoundParts.year : new Date().getFullYear() - 10;
+  }, [minBoundParts]);
 
   const maxYear = useMemo(() => {
-    const parsed = maxDate ? parseIsoParts(maxDate) : null;
-    return parsed ? parsed.year : new Date().getFullYear() + 1;
-  }, [maxDate]);
+    return maxBoundParts ? maxBoundParts.year : new Date().getFullYear() + 1;
+  }, [maxBoundParts]);
+
+  const minMonthSerial = minYear * 12 + (minBoundParts?.monthIndex ?? 0);
+  const maxMonthSerial = maxYear * 12 + (maxBoundParts?.monthIndex ?? 11);
+  const currentMonthSerial = viewYear * 12 + viewMonth;
+  const canGoPrevMonth = currentMonthSerial > minMonthSerial;
+  const canGoNextMonth = currentMonthSerial < maxMonthSerial;
 
   const years = useMemo(() => {
     const list: number[] = [];
@@ -205,9 +221,10 @@ export function AdsDatePickerField({
   };
 
   const changeMonth = (delta: number) => {
-    const next = new Date(viewYear, viewMonth + delta, 1);
-    setViewYear(next.getFullYear());
-    setViewMonth(next.getMonth());
+    const nextSerial = viewYear * 12 + viewMonth + delta;
+    const clampedSerial = Math.max(minMonthSerial, Math.min(maxMonthSerial, nextSerial));
+    setViewYear(Math.floor(clampedSerial / 12));
+    setViewMonth(clampedSerial % 12);
   };
 
   const handleConfirm = () => {
@@ -258,7 +275,7 @@ export function AdsDatePickerField({
         >
           {displayText || placeholder}
         </Text>
-        {value ? (
+        {value && !compact ? (
           <Text style={[AdsTypography.caption, { color: colors.muted }]}>{value}</Text>
         ) : null}
       </TouchableOpacity>
@@ -312,11 +329,20 @@ export function AdsDatePickerField({
             <View style={styles.monthBar}>
               <TouchableOpacity
                 onPress={() => changeMonth(-1)}
+                disabled={!canGoPrevMonth}
                 accessibilityRole="button"
                 accessibilityLabel="Mes anterior"
-                style={[styles.navArrow, { backgroundColor: colors.soft }]}
+                accessibilityState={{ disabled: !canGoPrevMonth }}
+                style={[
+                  styles.navArrow,
+                  { backgroundColor: colors.soft, opacity: canGoPrevMonth ? 1 : 0.35 },
+                ]}
               >
-                <AdsIcon name="back" size={18} color={colors.primary} />
+                <AdsIcon
+                  name="back"
+                  size={18}
+                  color={canGoPrevMonth ? colors.primary : colors.muted}
+                />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -335,11 +361,20 @@ export function AdsDatePickerField({
 
               <TouchableOpacity
                 onPress={() => changeMonth(1)}
+                disabled={!canGoNextMonth}
                 accessibilityRole="button"
                 accessibilityLabel="Mes siguiente"
-                style={[styles.navArrow, { backgroundColor: colors.soft }]}
+                accessibilityState={{ disabled: !canGoNextMonth }}
+                style={[
+                  styles.navArrow,
+                  { backgroundColor: colors.soft, opacity: canGoNextMonth ? 1 : 0.35 },
+                ]}
               >
-                <AdsIcon name="right" size={18} color={colors.primary} />
+                <AdsIcon
+                  name="right"
+                  size={18}
+                  color={canGoNextMonth ? colors.primary : colors.muted}
+                />
               </TouchableOpacity>
             </View>
 
@@ -355,7 +390,23 @@ export function AdsDatePickerField({
                     <TouchableOpacity
                       key={yearItem}
                       onPress={() => {
+                        let nextMonth = viewMonth;
+                        if (
+                          minBoundParts &&
+                          yearItem === minBoundParts.year &&
+                          nextMonth < minBoundParts.monthIndex
+                        ) {
+                          nextMonth = minBoundParts.monthIndex;
+                        }
+                        if (
+                          maxBoundParts &&
+                          yearItem === maxBoundParts.year &&
+                          nextMonth > maxBoundParts.monthIndex
+                        ) {
+                          nextMonth = maxBoundParts.monthIndex;
+                        }
                         setViewYear(yearItem);
+                        setViewMonth(nextMonth);
                         setShowYearSelector(false);
                       }}
                       style={[
@@ -489,14 +540,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10, 18, 32, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: AdsSpacing.lg,
+    padding: AdsSpacing.sm,
   },
   modalCard: {
     width: '100%',
     maxWidth: 400,
     borderRadius: AdsRadius.lg,
     borderWidth: 1,
-    padding: AdsSpacing.xl,
+    paddingHorizontal: AdsSpacing.md,
+    paddingVertical: AdsSpacing.lg,
     gap: AdsSpacing.md,
   },
   modalHeader: {
@@ -505,7 +557,8 @@ const styles = StyleSheet.create({
     gap: AdsSpacing.sm,
   },
   todayPill: {
-    minHeight: 36,
+    minWidth: AdsTouchTarget.minIOS,
+    minHeight: AdsTouchTarget.minIOS,
     paddingHorizontal: AdsSpacing.md,
     borderRadius: AdsRadius.pill,
     alignItems: 'center',
@@ -552,9 +605,11 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   dayButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    minWidth: AdsTouchTarget.minIOS,
+    minHeight: AdsTouchTarget.minIOS,
+    width: AdsTouchTarget.minIOS,
+    height: AdsTouchTarget.minIOS,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

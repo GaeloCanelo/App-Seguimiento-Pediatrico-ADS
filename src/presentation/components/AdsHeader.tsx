@@ -6,7 +6,7 @@ import { useAdsTheme } from '../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTouchTarget, AdsTypography } from '../theme/tokens';
 import { AdsIcon } from './AdsIcon';
 
-interface AdsHeaderProps {
+export interface AdsHeaderProps {
   title: string;
   subtitle?: string;
   onBack?: () => void;
@@ -54,23 +54,36 @@ export function AdsHeader({
         <Text
           style={[
             large ? AdsTypography.display : AdsTypography.title,
-            { color: colors.white, flex: 1 },
+            { color: colors.white, flex: 1, flexShrink: 1 },
           ]}
+          numberOfLines={2}
         >
           {title}
         </Text>
+        {actionLabel && onActionPress ? (
+          <TouchableOpacity
+            onPress={onActionPress}
+            activeOpacity={0.82}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            style={styles.actionPill}
+          >
+            <Text
+              style={[AdsTypography.label, styles.actionPillText, { color: colors.white }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {actionLabel}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {subtitle ? (
         <Text style={[AdsTypography.caption, styles.subtitle, { color: colors.white }]}>
           {subtitle}
         </Text>
-      ) : null}
-
-      {actionLabel && onActionPress ? (
-        <TouchableOpacity onPress={onActionPress} style={styles.actionLink}>
-          <Text style={[AdsTypography.label, { color: colors.white }]}>{actionLabel}</Text>
-        </TouchableOpacity>
       ) : null}
     </LinearGradient>
   );
@@ -109,8 +122,20 @@ const styles = StyleSheet.create({
   subtitle: {
     opacity: 0.88,
   },
-  actionLink: {
-    alignSelf: 'flex-start',
-    paddingVertical: 4,
+  actionPill: {
+    minHeight: AdsTouchTarget.minIOS,
+    paddingHorizontal: AdsSpacing.md,
+    paddingVertical: AdsSpacing.sm,
+    borderRadius: AdsRadius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    maxWidth: '48%',
+  },
+  actionPillText: {
+    textAlign: 'center',
   },
 });
