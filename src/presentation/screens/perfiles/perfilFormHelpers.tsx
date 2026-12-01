@@ -1,14 +1,9 @@
 import React from 'react';
-import {
-  KeyboardTypeOptions,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { KeyboardTypeOptions, StyleSheet, Text, View } from 'react-native';
+import { AdsChip } from '../../components/AdsChip';
+import { AdsField } from '../../components/AdsField';
 import { useAdsTheme } from '../../theme/ThemeContext';
-import { AdsRadius, AdsSpacing, AdsTouchTarget, AdsTypography } from '../../theme/tokens';
+import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 
 interface CampoFormularioProps {
   label: string;
@@ -22,6 +17,7 @@ interface CampoFormularioProps {
   keyboardType?: KeyboardTypeOptions;
   maxLength?: number;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  testID?: string;
 }
 
 export function CampoFormulario({
@@ -36,53 +32,24 @@ export function CampoFormulario({
   keyboardType = 'default',
   maxLength,
   autoCapitalize = 'sentences',
+  testID,
 }: CampoFormularioProps) {
-  const { colors } = useAdsTheme();
-
   return (
-    <View style={styles.fieldGroup}>
-      <Text style={[AdsTypography.label, { color: colors.ink }]}>
-        {label}
-        {obligatorio ? <Text style={{ color: colors.danger }}> *</Text> : null}
-      </Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-        multiline={multiline}
-        keyboardType={keyboardType}
-        maxLength={maxLength}
-        autoCapitalize={autoCapitalize}
-        textAlignVertical={multiline ? 'top' : 'center'}
-        style={[
-          AdsTypography.body,
-          styles.input,
-          multiline ? styles.inputMultiline : null,
-          {
-            backgroundColor: colors.background,
-            borderColor: error ? colors.danger : colors.border,
-            color: colors.ink,
-          },
-        ]}
-      />
-      {error || helperText || (typeof maxLength === 'number' && maxLength > 10) ? (
-        <View style={styles.footerRow}>
-          <View style={{ flex: 1 }}>
-            {error ? (
-              <Text style={[AdsTypography.caption, { color: colors.danger }]}>{error}</Text>
-            ) : helperText ? (
-              <Text style={[AdsTypography.caption, { color: colors.muted }]}>{helperText}</Text>
-            ) : null}
-          </View>
-          {typeof maxLength === 'number' && maxLength > 10 ? (
-            <Text style={[AdsTypography.caption, { color: colors.muted }]}>
-              {value.length}/{maxLength}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+    <AdsField
+      label={label}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      required={obligatorio}
+      error={error}
+      helperText={helperText}
+      multiline={multiline}
+      keyboardType={keyboardType}
+      maxLength={maxLength}
+      showCounter={typeof maxLength === 'number' && maxLength > 10}
+      autoCapitalize={autoCapitalize}
+      testID={testID}
+    />
   );
 }
 
@@ -109,7 +76,6 @@ export function SelectorOpciones<T extends string>({
   error,
 }: SelectorOpcionesProps<T>) {
   const { colors } = useAdsTheme();
-  const solidContrastText = useSolidContrastColor();
 
   return (
     <View style={styles.fieldGroup}>
@@ -121,33 +87,20 @@ export function SelectorOpciones<T extends string>({
         {opciones.map((opcion) => {
           const activo = valorSeleccionado === opcion;
           return (
-            <TouchableOpacity
+            <AdsChip
               key={opcion}
+              label={opcion}
+              selected={activo}
               onPress={() => onSeleccionar(opcion)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: activo ? colors.primary : colors.soft,
-                  borderColor: activo ? colors.primary : error ? colors.danger : colors.border,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  AdsTypography.label,
-                  { color: activo ? solidContrastText : colors.ink },
-                ]}
-              >
-                {opcion}
-              </Text>
-            </TouchableOpacity>
+              style={!activo && error ? { borderColor: colors.danger } : undefined}
+            />
           );
         })}
       </View>
       {error ? (
-        <Text style={[AdsTypography.caption, { color: colors.danger }]}>{error}</Text>
+        <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.danger }]}>
+          {error}
+        </Text>
       ) : null}
     </View>
   );
@@ -160,43 +113,15 @@ export const perfilSharedStyles = StyleSheet.create({
     gap: AdsSpacing.lg,
     paddingBottom: AdsSpacing.xxl * 2,
   },
-  card: {
-    borderRadius: AdsRadius.lg,
-    padding: AdsSpacing.lg,
+  cardContent: {
     gap: AdsSpacing.md,
-    borderWidth: 1,
-  },
-  primaryButton: {
-    minHeight: AdsTouchTarget.minAndroid,
-    borderRadius: AdsRadius.md,
-    paddingHorizontal: AdsSpacing.lg,
-    paddingVertical: AdsSpacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: AdsSpacing.sm,
-  },
-  secondaryButton: {
-    minHeight: AdsTouchTarget.minAndroid,
-    borderRadius: AdsRadius.md,
-    paddingHorizontal: AdsSpacing.lg,
-    paddingVertical: AdsSpacing.md,
-    borderWidth: 1.5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: AdsSpacing.sm,
   },
   buttonRow: {
     flexDirection: 'row',
     gap: AdsSpacing.md,
   },
-  noticeBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: AdsSpacing.lg,
-    borderRadius: AdsRadius.md,
-    gap: AdsSpacing.md,
+  rowButton: {
+    flex: 1,
   },
 });
 
@@ -204,35 +129,14 @@ const styles = StyleSheet.create({
   fieldGroup: {
     gap: 6,
   },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: AdsSpacing.sm,
-  },
-  input: {
-    minHeight: AdsTouchTarget.minAndroid,
-    borderWidth: 1,
-    borderRadius: AdsRadius.md,
-    paddingHorizontal: AdsSpacing.md,
-    paddingVertical: AdsSpacing.sm,
-  },
-  inputMultiline: {
-    minHeight: 84,
-    paddingTop: AdsSpacing.md,
-  },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: AdsSpacing.sm,
   },
-  chip: {
-    minHeight: AdsTouchTarget.minIOS,
-    paddingHorizontal: AdsSpacing.lg,
-    paddingVertical: AdsSpacing.sm,
-    borderRadius: AdsRadius.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  errorText: {
+    ...AdsTypography.caption,
+    fontSize: 12,
+    lineHeight: 17,
   },
 });

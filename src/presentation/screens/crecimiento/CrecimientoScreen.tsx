@@ -158,8 +158,6 @@ export function CrecimientoScreen({
         subtitle={`${infanteActivo.nombreCompleto} · ${totalMediciones} ${
           totalMediciones === 1 ? 'medición' : 'mediciones'
         }`}
-        actionLabel={onNuevaMedicion ? '+ Nueva medición' : undefined}
-        onActionPress={onNuevaMedicion}
         large
       />
 
@@ -266,6 +264,7 @@ export function CrecimientoScreen({
                     minDate={infanteActivo.fechaNacimiento}
                     maxDate={hoyIso()}
                     placeholder="Fecha inicial"
+                    compact
                   />
                 </View>
                 <View style={styles.rangeCol}>
@@ -276,6 +275,7 @@ export function CrecimientoScreen({
                     minDate={infanteActivo.fechaNacimiento}
                     maxDate={hoyIso()}
                     placeholder="Fecha final"
+                    compact
                   />
                 </View>
               </View>
@@ -325,7 +325,7 @@ export function CrecimientoScreen({
               </ScrollView>
             </View>
 
-            {cargando ? (
+            {cargando && historialCompleto.length === 0 ? (
               <AdsCard style={styles.loadingCard}>
                 <ActivityIndicator size="large" color={colors.primary} />
                 <Text style={[AdsTypography.body, { color: colors.muted }]}>
@@ -350,13 +350,6 @@ export function CrecimientoScreen({
                 }}
               />
             )}
-
-            <AdsNotice
-              variant="soft"
-              icon="info"
-              title="Gráfica descriptiva"
-              body="Gráfica descriptiva. No sustituye una valoración médica."
-            />
           </>
         ) : (
           <>
@@ -401,7 +394,7 @@ export function CrecimientoScreen({
             ) : null}
 
             {/* Lista cronológica del historial */}
-            {cargando ? (
+            {cargando && historialCompleto.length === 0 ? (
               <AdsCard style={styles.loadingCard}>
                 <ActivityIndicator size="large" color={colors.primary} />
                 <Text style={[AdsTypography.body, { color: colors.muted }]}>
@@ -449,8 +442,12 @@ export function CrecimientoScreen({
                   <Text style={[AdsTypography.label, { color: colors.muted }]}>
                     HISTORIAL ({historial.length})
                   </Text>
-                  <TouchableOpacity onPress={() => void cargarDatos()} accessibilityRole="button">
-                    <Text style={[AdsTypography.caption, { color: colors.primary }]}>
+                  <TouchableOpacity
+                    onPress={() => void cargarDatos()}
+                    accessibilityRole="button"
+                    style={styles.refreshLink}
+                  >
+                    <Text style={[AdsTypography.label, { color: colors.primary }]}>
                       Actualizar
                     </Text>
                   </TouchableOpacity>
@@ -584,7 +581,15 @@ const styles = StyleSheet.create({
   },
   clearFilterLink: {
     alignSelf: 'flex-start',
-    paddingVertical: 4,
+    minHeight: AdsTouchTarget.minIOS,
+    justifyContent: 'center',
+    paddingVertical: AdsSpacing.xs,
+    paddingHorizontal: AdsSpacing.xs,
+  },
+  refreshLink: {
+    minHeight: AdsTouchTarget.minIOS,
+    justifyContent: 'center',
+    paddingHorizontal: AdsSpacing.sm,
   },
   summaryCard: {
     gap: AdsSpacing.md,

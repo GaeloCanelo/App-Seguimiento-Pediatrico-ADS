@@ -26,6 +26,7 @@ export interface MedicionFormFieldsProps {
   onChangePeso: (text: string) => void;
   onChangeTalla: (text: string) => void;
   onChangePerimetro: (text: string) => void;
+  onBlurCampo?: () => void;
 }
 
 export function limpiarEntradaDecimal(texto: string): string {
@@ -46,6 +47,7 @@ export function MedicionFormFields({
   onChangePeso,
   onChangeTalla,
   onChangePerimetro,
+  onBlurCampo,
 }: MedicionFormFieldsProps) {
   const { colors } = useAdsTheme();
 
@@ -90,6 +92,7 @@ export function MedicionFormFields({
           label="Peso"
           value={pesoTexto}
           onChangeText={(txt) => onChangePeso(limpiarEntradaDecimal(txt))}
+          onBlur={onBlurCampo}
           placeholder="Ej. 8.45"
           required
           numeric
@@ -106,6 +109,7 @@ export function MedicionFormFields({
           label="Talla / Longitud"
           value={tallaTexto}
           onChangeText={(txt) => onChangeTalla(limpiarEntradaDecimal(txt))}
+          onBlur={onBlurCampo}
           placeholder="Ej. 71.5"
           required
           numeric
@@ -122,6 +126,7 @@ export function MedicionFormFields({
           label="Perímetro cefálico"
           value={perimetroTexto}
           onChangeText={(txt) => onChangePerimetro(limpiarEntradaDecimal(txt))}
+          onBlur={onBlurCampo}
           placeholder="Ej. 44.2"
           required
           numeric

@@ -142,7 +142,7 @@ export function CorregirHitoScreen({
   return (
     <KeyboardAvoidingView
       style={[hitoSharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Corregir hito"
@@ -184,12 +184,14 @@ export function CorregirHitoScreen({
               <AdsButton
                 title="Cancelar"
                 variant="secondary"
+                compact
                 onPress={onCancelar ?? onBack}
                 disabled={guardando}
                 style={hitoSharedStyles.flexBtn}
               />
               <AdsButton
                 title="Guardar cambios"
+                compact
                 leftIcon="check"
                 onPress={() => void manejarGuardar()}
                 loading={guardando}

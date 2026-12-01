@@ -3,16 +3,13 @@
  * Soporta creación inicial (con CuidadorDraft) o agregar otro infante reutilizando al cuidador existente.
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { SexoInfante } from '../../../domain/models/types';
@@ -22,9 +19,12 @@ import {
   hoyIso,
   LIMITES_TEXTO,
 } from '../../../domain/services/ValidacionService';
+import { AdsButton } from '../../components/AdsButton';
+import { AdsCard } from '../../components/AdsCard';
 import { AdsDatePickerField } from '../../components/AdsDatePickerField';
 import { AdsHeader } from '../../components/AdsHeader';
-import { AdsIcon } from '../../components/AdsIcon';
+import { AdsNotice } from '../../components/AdsNotice';
+import { AdsProgressBar } from '../../components/AdsProgressBar';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -37,7 +37,6 @@ import {
   CampoFormulario,
   perfilSharedStyles,
   SelectorOpciones,
-  useSolidContrastColor,
 } from './perfilFormHelpers';
 
 export interface CrearPerfilInfanteScreenProps {
@@ -56,7 +55,7 @@ export function CrearPerfilInfanteScreen({
   onGuardado,
 }: CrearPerfilInfanteScreenProps) {
   const { colors } = useAdsTheme();
-  const solidContrastText = useSolidContrastColor();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { cuidadorPrincipal, guardando, guardarNuevoPerfil } = usePerfilViewModel();
 
   const [nombreCompleto, setNombreCompleto] = useState('');
@@ -86,6 +85,7 @@ export function CrearPerfilInfanteScreen({
           ? validacion.errores.fechaNacimiento
           : 'Complete todos los campos obligatorios para continuar.'
       );
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -104,19 +104,19 @@ export function CrearPerfilInfanteScreen({
           antecedentesMedicos,
         },
       });
-      Alert.alert('Perfil guardado', 'Perfil guardado exitosamente.');
       onGuardado?.(resumen);
     } catch (err) {
       setMensajeGeneral(
         err instanceof Error ? err.message : 'No fue posible guardar el expediente local.'
       );
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
     }
   };
 
   return (
     <KeyboardAvoidingView
       style={[perfilSharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Datos del infante"
@@ -128,47 +128,34 @@ export function CrearPerfilInfanteScreen({
         onBack={onBack}
       />
 
-      <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={perfilSharedStyles.scrollContent}
+      >
         {esPrimerRegistro ? (
           <View style={styles.stepRow}>
             <View style={[styles.stepPill, { backgroundColor: colors.soft }]}>
               <Text style={[AdsTypography.label, { color: colors.primary }]}>Paso 2 de 2</Text>
             </View>
-            <View style={[styles.stepTrack, { backgroundColor: colors.soft }]}>
-              <View style={[styles.stepFill, { backgroundColor: colors.primary, width: '100%' }]} />
-            </View>
+            <AdsProgressBar progress={1} height={8} style={styles.stepBar} />
           </View>
         ) : null}
 
         {cuidadorVisible ? (
-          <View style={[perfilSharedStyles.noticeBox, { backgroundColor: colors.soft }]}>
-            <AdsIcon name="user" size={20} color={colors.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={[AdsTypography.caption, { color: colors.muted }]}>
-                Cuidador vinculado ({cuidadorVisible.parentesco})
-              </Text>
-              <Text style={[AdsTypography.label, { color: colors.ink }]}>
-                {cuidadorVisible.nombreCompleto}
-              </Text>
-            </View>
-          </View>
+          <AdsNotice
+            title={cuidadorVisible.nombreCompleto}
+            body={`Cuidador vinculado (${cuidadorVisible.parentesco})`}
+            variant="soft"
+            icon="user"
+          />
         ) : null}
 
         {mensajeGeneral ? (
-          <View style={[perfilSharedStyles.noticeBox, { backgroundColor: colors.peach }]}>
-            <AdsIcon name="alert" size={20} color={colors.peachInk} />
-            <Text style={[AdsTypography.body, { color: colors.peachInk, flex: 1 }]}>
-              {mensajeGeneral}
-            </Text>
-          </View>
+          <AdsNotice title="Campos por revisar" body={mensajeGeneral} variant="peach" />
         ) : null}
 
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Expediente del infante
           </Text>
@@ -254,39 +241,27 @@ export function CrearPerfilInfanteScreen({
             maxLength={LIMITES_TEXTO.antecedentesMedicos}
             error={errores.antecedentesMedicos || undefined}
           />
-        </View>
+        </AdsCard>
 
         <View style={perfilSharedStyles.buttonRow}>
-          <TouchableOpacity
+          <AdsButton
+            title="Cancelar"
+            variant="secondary"
+            compact
+            disabled={guardando}
             onPress={onCancelar ?? onBack}
-            disabled={guardando}
-            accessibilityRole="button"
-            style={[
-              perfilSharedStyles.secondaryButton,
-              { flex: 1, borderColor: colors.border, backgroundColor: colors.surface },
-            ]}
-          >
-            <Text style={[AdsTypography.label, { color: colors.ink }]}>Cancelar</Text>
-          </TouchableOpacity>
+            style={perfilSharedStyles.rowButton}
+          />
 
-          <TouchableOpacity
+          <AdsButton
+            title={guardando ? 'Guardando...' : 'Guardar perfil'}
+            variant="primary"
+            compact
+            leftIcon="check"
+            loading={guardando}
             onPress={manejarGuardar}
-            disabled={guardando}
-            accessibilityRole="button"
-            style={[
-              perfilSharedStyles.primaryButton,
-              { flex: 1, backgroundColor: colors.primary, opacity: guardando ? 0.7 : 1 },
-            ]}
-          >
-            {guardando ? (
-              <ActivityIndicator size="small" color={solidContrastText} />
-            ) : (
-              <AdsIcon name="check" size={18} color={solidContrastText} />
-            )}
-            <Text style={[AdsTypography.label, { color: solidContrastText }]}>
-              {guardando ? 'Guardando...' : 'Guardar perfil'}
-            </Text>
-          </TouchableOpacity>
+            style={perfilSharedStyles.rowButton}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -304,14 +279,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: AdsRadius.pill,
   },
-  stepTrack: {
+  stepBar: {
     flex: 1,
-    height: 8,
-    borderRadius: AdsRadius.pill,
-    overflow: 'hidden',
-  },
-  stepFill: {
-    height: '100%',
-    borderRadius: AdsRadius.pill,
   },
 });

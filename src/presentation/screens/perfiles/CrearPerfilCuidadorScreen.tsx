@@ -2,20 +2,22 @@
  * Pantalla 03 · Crear perfil — Paso 1 de 2: Datos del cuidador (CU-01 / RF-01).
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Parentesco } from '../../../domain/models/types';
 import { LIMITES_TEXTO } from '../../../domain/services/ValidacionService';
+import { AdsButton } from '../../components/AdsButton';
+import { AdsCard } from '../../components/AdsCard';
 import { AdsHeader } from '../../components/AdsHeader';
-import { AdsIcon } from '../../components/AdsIcon';
+import { AdsNotice } from '../../components/AdsNotice';
+import { AdsProgressBar } from '../../components/AdsProgressBar';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -27,7 +29,6 @@ import {
   CampoFormulario,
   perfilSharedStyles,
   SelectorOpciones,
-  useSolidContrastColor,
 } from './perfilFormHelpers';
 
 export interface CrearPerfilCuidadorScreenProps {
@@ -44,7 +45,7 @@ export function CrearPerfilCuidadorScreen({
   onContinuar,
 }: CrearPerfilCuidadorScreenProps) {
   const { colors } = useAdsTheme();
-  const solidContrastText = useSolidContrastColor();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const [nombreCompleto, setNombreCompleto] = useState(initialValues?.nombreCompleto ?? '');
   const [parentesco, setParentesco] = useState<Parentesco | ''>(
@@ -66,6 +67,7 @@ export function CrearPerfilCuidadorScreen({
     if (!validacion.valido) {
       setErrores(validacion.errores);
       setMensajeGeneral('Complete todos los campos obligatorios para continuar.');
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -83,7 +85,7 @@ export function CrearPerfilCuidadorScreen({
   return (
     <KeyboardAvoidingView
       style={[perfilSharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Nuevo perfil"
@@ -91,32 +93,23 @@ export function CrearPerfilCuidadorScreen({
         onBack={onBack}
       />
 
-      <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
-        {/* Indicador de paso */}
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={perfilSharedStyles.scrollContent}
+      >
         <View style={styles.stepRow}>
           <View style={[styles.stepPill, { backgroundColor: colors.soft }]}>
             <Text style={[AdsTypography.label, { color: colors.primary }]}>Paso 1 de 2</Text>
           </View>
-          <View style={[styles.stepTrack, { backgroundColor: colors.soft }]}>
-            <View style={[styles.stepFill, { backgroundColor: colors.primary, width: '50%' }]} />
-          </View>
+          <AdsProgressBar progress={0.5} height={8} style={styles.stepBar} />
         </View>
 
         {mensajeGeneral ? (
-          <View style={[perfilSharedStyles.noticeBox, { backgroundColor: colors.peach }]}>
-            <AdsIcon name="alert" size={20} color={colors.peachInk} />
-            <Text style={[AdsTypography.body, { color: colors.peachInk, flex: 1 }]}>
-              {mensajeGeneral}
-            </Text>
-          </View>
+          <AdsNotice title="Campos por revisar" body={mensajeGeneral} variant="peach" />
         ) : null}
 
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Datos del cuidador o tutor
           </Text>
@@ -171,33 +164,27 @@ export function CrearPerfilCuidadorScreen({
             helperText="Opcional · 10 dígitos sin espacios ni guiones."
             error={errores.telefonoContacto || undefined}
           />
-        </View>
+        </AdsCard>
 
         <View style={perfilSharedStyles.buttonRow}>
           {onCancelar ? (
-            <TouchableOpacity
+            <AdsButton
+              title="Cancelar"
+              variant="secondary"
+              compact
               onPress={onCancelar}
-              accessibilityRole="button"
-              style={[
-                perfilSharedStyles.secondaryButton,
-                { flex: 1, borderColor: colors.border, backgroundColor: colors.surface },
-              ]}
-            >
-              <Text style={[AdsTypography.label, { color: colors.ink }]}>Cancelar</Text>
-            </TouchableOpacity>
+              style={perfilSharedStyles.rowButton}
+            />
           ) : null}
 
-          <TouchableOpacity
+          <AdsButton
+            title="Continuar"
+            variant="primary"
+            compact
+            leftIcon="right"
             onPress={manejarContinuar}
-            accessibilityRole="button"
-            style={[
-              perfilSharedStyles.primaryButton,
-              { flex: 1, backgroundColor: colors.primary },
-            ]}
-          >
-            <Text style={[AdsTypography.label, { color: solidContrastText }]}>Continuar</Text>
-            <AdsIcon name="right" size={18} color={solidContrastText} />
-          </TouchableOpacity>
+            style={perfilSharedStyles.rowButton}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -215,14 +202,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: AdsRadius.pill,
   },
-  stepTrack: {
+  stepBar: {
     flex: 1,
-    height: 8,
-    borderRadius: AdsRadius.pill,
-    overflow: 'hidden',
-  },
-  stepFill: {
-    height: '100%',
-    borderRadius: AdsRadius.pill,
   },
 });

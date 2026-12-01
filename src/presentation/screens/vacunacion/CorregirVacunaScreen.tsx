@@ -171,7 +171,7 @@ export function CorregirVacunaScreen({
   return (
     <KeyboardAvoidingView
       style={[sharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Corregir vacuna"
@@ -218,12 +218,14 @@ export function CorregirVacunaScreen({
               <AdsButton
                 title="Cancelar"
                 variant="secondary"
+                compact
                 onPress={onCancelar ?? onBack}
                 disabled={guardando}
                 style={sharedStyles.flexBtn}
               />
               <AdsButton
                 title="Guardar cambios"
+                compact
                 leftIcon="check"
                 onPress={() => void manejarGuardar()}
                 loading={guardando}

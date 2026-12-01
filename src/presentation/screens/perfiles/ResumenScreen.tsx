@@ -6,18 +6,22 @@
 
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { AdsButton } from '../../components/AdsButton';
+import { AdsCard } from '../../components/AdsCard';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsIcon } from '../../components/AdsIcon';
+import { AdsNotice } from '../../components/AdsNotice';
+import { AdsProgressBar } from '../../components/AdsProgressBar';
 import { AdsIconName } from '../../components/iconRegistry';
 import { useAdsTheme } from '../../theme/ThemeContext';
-import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
+import { AdsRadius, AdsSpacing, AdsTouchTarget, AdsTypography } from '../../theme/tokens';
 import {
   construirSaludoCuidador,
   formatearFechaLegible,
   obtenerIniciales,
   usePerfilViewModel,
 } from '../../viewmodels/PerfilViewModel';
-import { perfilSharedStyles, useSolidContrastColor } from './perfilFormHelpers';
+import { perfilSharedStyles } from './perfilFormHelpers';
 
 export interface ResumenScreenProps {
   onCambiarInfante?: () => void;
@@ -47,7 +51,6 @@ export function ResumenScreen({
   onIrAReportes,
 }: ResumenScreenProps) {
   const { colors } = useAdsTheme();
-  const solidContrastText = useSolidContrastColor();
   const { resumenActivo } = usePerfilViewModel();
 
   if (!resumenActivo) {
@@ -60,12 +63,7 @@ export function ResumenScreen({
           onActionPress={onCambiarInfante}
         />
         <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
-          <View
-            style={[
-              perfilSharedStyles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border, alignItems: 'center' },
-            ]}
-          >
+          <AdsCard style={styles.emptyStateCard}>
             <AdsIcon name="user" size={32} color={colors.primary} />
             <Text style={[AdsTypography.section, { color: colors.ink, textAlign: 'center' }]}>
               No hay un expediente activo
@@ -74,14 +72,14 @@ export function ResumenScreen({
               Selecciona o crea un perfil para visualizar el resumen pediátrico.
             </Text>
             {onCambiarInfante ? (
-              <TouchableOpacity
+              <AdsButton
+                title="Ir a perfiles"
+                variant="primary"
                 onPress={onCambiarInfante}
-                style={[perfilSharedStyles.primaryButton, { backgroundColor: colors.primary }]}
-              >
-                <Text style={[AdsTypography.label, { color: solidContrastText }]}>Ir a perfiles</Text>
-              </TouchableOpacity>
+                style={styles.fullWidthButton}
+              />
             ) : null}
-          </View>
+          </AdsCard>
         </ScrollView>
       </View>
     );
@@ -140,19 +138,14 @@ export function ResumenScreen({
 
       <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
         {/* Saludo al cuidador y ficha rápida del infante */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <View style={styles.greetingRow}>
             <View style={[styles.avatar, { backgroundColor: colors.soft }]}>
               <Text style={[AdsTypography.section, { color: colors.primary }]}>
                 {obtenerIniciales(infante.nombreCompleto)}
               </Text>
             </View>
-            <View style={{ flex: 1, gap: 2 }}>
+            <View style={styles.greetingText}>
               <Text style={[AdsTypography.section, { color: colors.ink }]}>
                 {construirSaludoCuidador(cuidador)}
               </Text>
@@ -164,21 +157,17 @@ export function ResumenScreen({
               <TouchableOpacity
                 onPress={onVerPerfil}
                 accessibilityRole="button"
+                activeOpacity={0.82}
                 style={[styles.verPerfilPill, { backgroundColor: colors.soft }]}
               >
                 <Text style={[AdsTypography.label, { color: colors.primary }]}>Ver perfil</Text>
               </TouchableOpacity>
             ) : null}
           </View>
-        </View>
+        </AdsCard>
 
         {/* Última medición somatométrica */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <View style={styles.sectionHeaderRow}>
             <Text style={[AdsTypography.section, { color: colors.ink }]}>Última medición</Text>
             {ultimaMedicion ? (
@@ -210,72 +199,53 @@ export function ResumenScreen({
               </View>
             </View>
           ) : (
-            <Text style={[AdsTypography.body, { color: colors.muted }]}>
-              Aún no hay mediciones somatométricas registradas para este expediente.
-            </Text>
+            <View style={styles.emptyMeasurement}>
+              <Text style={[AdsTypography.body, { color: colors.muted }]}>
+                Aún no hay mediciones somatométricas registradas para este expediente.
+              </Text>
+              {onIrACrecimiento ? (
+                <AdsButton
+                  title="Registrar primera medición"
+                  variant="secondary"
+                  leftIcon="plus"
+                  onPress={onIrACrecimiento}
+                />
+              ) : null}
+            </View>
           )}
-        </View>
+        </AdsCard>
 
         {/* Barras de progreso de Vacunación e Hitos */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Avance del seguimiento
           </Text>
 
-          <View style={styles.progressBlock}>
-            <View style={styles.progressLabelRow}>
-              <Text style={[AdsTypography.label, { color: colors.ink }]}>Vacunación</Text>
-              <Text style={[AdsTypography.caption, { color: colors.muted }]}>
-                {vacunacion.completados} de {vacunacion.total} ({vacunacion.porcentaje}%)
-              </Text>
-            </View>
-            <View style={[styles.progressTrack, { backgroundColor: colors.soft }]}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { backgroundColor: colors.primary, width: `${vacunacion.porcentaje}%` },
-                ]}
-              />
-            </View>
-          </View>
+          <AdsProgressBar
+            label="Vacunación"
+            valueLabel={`${vacunacion.completados} de ${vacunacion.total} (${vacunacion.porcentaje}%)`}
+            current={vacunacion.completados}
+            total={vacunacion.total}
+            tone="vacunas"
+          />
 
-          <View style={styles.progressBlock}>
-            <View style={styles.progressLabelRow}>
-              <Text style={[AdsTypography.label, { color: colors.ink }]}>
-                Hitos del desarrollo (EDI)
-              </Text>
-              <Text style={[AdsTypography.caption, { color: colors.muted }]}>
-                {hitos.completados} de {hitos.total} ({hitos.porcentaje}%)
-              </Text>
-            </View>
-            <View style={[styles.progressTrack, { backgroundColor: colors.lavender }]}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { backgroundColor: colors.lavenderInk, width: `${hitos.porcentaje}%` },
-                ]}
-              />
-            </View>
-          </View>
-        </View>
+          <AdsProgressBar
+            label="Hitos del desarrollo (EDI)"
+            valueLabel={`${hitos.completados} de ${hitos.total} (${hitos.porcentaje}%)`}
+            current={hitos.completados}
+            total={hitos.total}
+            tone="hitos"
+          />
+        </AdsCard>
 
         {/* 4 tarjetas de acceso rápido */}
         <View style={styles.quickGrid}>
           {tarjetasAcceso.map((tarjeta) => (
-            <TouchableOpacity
+            <AdsCard
               key={tarjeta.id}
               onPress={tarjeta.onPress}
-              disabled={!tarjeta.onPress}
-              accessibilityRole="button"
-              style={[
-                styles.quickCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
+              accessibilityLabel={`${tarjeta.titulo}: ${tarjeta.subtitulo}`}
+              style={styles.quickCard}
             >
               <View style={[styles.quickIcon, { backgroundColor: tarjeta.fondo }]}>
                 <AdsIcon name={tarjeta.icono} size={22} color={tarjeta.tinta} />
@@ -284,33 +254,37 @@ export function ResumenScreen({
               <Text style={[AdsTypography.caption, { color: colors.muted }]}>
                 {tarjeta.subtitulo}
               </Text>
-            </TouchableOpacity>
+            </AdsCard>
           ))}
         </View>
 
-        {/* Aviso ético */}
-        <View style={[perfilSharedStyles.noticeBox, { backgroundColor: colors.amber }]}>
-          <AdsIcon name="info" size={20} color={colors.ink} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[AdsTypography.label, { color: colors.ink }]}>
-              Seguimiento informativo
-            </Text>
-            <Text style={[AdsTypography.caption, { color: colors.ink }]}>
-              Esta aplicación organiza el registro preventivo del infante en tu dispositivo. No
-              emite diagnósticos médicos ni sustituye la valoración pediátrica profesional.
-            </Text>
-          </View>
-        </View>
+        <AdsNotice
+          title="Seguimiento informativo"
+          body="Esta aplicación organiza el registro preventivo del infante en tu dispositivo. No emite diagnósticos médicos ni sustituye la valoración pediátrica profesional."
+          variant="amber"
+          icon="info"
+        />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  emptyStateCard: {
+    alignItems: 'center',
+    gap: AdsSpacing.md,
+  },
+  fullWidthButton: {
+    alignSelf: 'stretch',
+  },
   greetingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: AdsSpacing.md,
+  },
+  greetingText: {
+    flex: 1,
+    gap: 2,
   },
   avatar: {
     width: 48,
@@ -320,9 +294,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   verPerfilPill: {
+    minHeight: AdsTouchTarget.minIOS,
     paddingHorizontal: AdsSpacing.md,
     paddingVertical: AdsSpacing.sm,
     borderRadius: AdsRadius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -339,22 +316,8 @@ const styles = StyleSheet.create({
     borderRadius: AdsRadius.md,
     gap: 4,
   },
-  progressBlock: {
-    gap: 6,
-  },
-  progressLabelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  progressTrack: {
-    height: 10,
-    borderRadius: AdsRadius.pill,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: AdsRadius.pill,
+  emptyMeasurement: {
+    gap: AdsSpacing.md,
   },
   quickGrid: {
     flexDirection: 'row',
@@ -364,9 +327,6 @@ const styles = StyleSheet.create({
   quickCard: {
     width: '47%',
     flexGrow: 1,
-    padding: AdsSpacing.lg,
-    borderRadius: AdsRadius.lg,
-    borderWidth: 1,
     gap: 6,
   },
   quickIcon: {

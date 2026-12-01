@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   AdsButton,
   AdsCard,
@@ -30,7 +30,10 @@ export function CrearRespaldoScreen({ onBack, onFinalizado }: CrearRespaldoScree
   const vm = useRespaldoViewModel();
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.root, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <AdsHeader
         title="Crear respaldo"
         subtitle="Exportación cifrada AES-256 (.adsdb)"
@@ -201,7 +204,7 @@ export function CrearRespaldoScreen({ onBack, onFinalizado }: CrearRespaldoScree
         message="Extrayendo las 7 tablas y aplicando AES-256-GCM. No cierres la aplicación."
         dismissible={false}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

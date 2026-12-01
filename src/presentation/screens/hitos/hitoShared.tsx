@@ -131,7 +131,7 @@ export const hitoSharedStyles = StyleSheet.create({
   },
   scrollContent: {
     padding: AdsSpacing.xl,
-    gap: AdsSpacing.lg,
+    gap: AdsSpacing.md,
     paddingBottom: AdsSpacing.xxl * 2,
   },
   summaryCard: {

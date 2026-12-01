@@ -3,17 +3,19 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AdsButton } from '../../components/AdsButton';
+import { AdsCard } from '../../components/AdsCard';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsIcon } from '../../components/AdsIcon';
 import { useAdsTheme } from '../../theme/ThemeContext';
-import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
+import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
   formatearFechaLegible,
   obtenerIniciales,
   usePerfilViewModel,
 } from '../../viewmodels/PerfilViewModel';
-import { perfilSharedStyles, useSolidContrastColor } from './perfilFormHelpers';
+import { perfilSharedStyles } from './perfilFormHelpers';
 
 export interface ConsultarPerfilScreenProps {
   idInfante?: number;
@@ -22,10 +24,23 @@ export interface ConsultarPerfilScreenProps {
   onCambiarInfante?: () => void;
 }
 
-function FilaDetalle({ label, valor }: { label: string; valor: string }) {
+function FilaDetalle({
+  label,
+  valor,
+  isLast = false,
+}: {
+  label: string;
+  valor: string;
+  isLast?: boolean;
+}) {
   const { colors } = useAdsTheme();
   return (
-    <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+    <View
+      style={[
+        styles.detailRow,
+        !isLast ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border } : null,
+      ]}
+    >
       <Text style={[AdsTypography.caption, { color: colors.muted }]}>{label}</Text>
       <Text style={[AdsTypography.body, { color: colors.ink, fontWeight: '500' }]}>{valor}</Text>
     </View>
@@ -39,7 +54,6 @@ export function ConsultarPerfilScreen({
   onCambiarInfante,
 }: ConsultarPerfilScreenProps) {
   const { colors } = useAdsTheme();
-  const solidContrastText = useSolidContrastColor();
   const { perfiles, resumenActivo } = usePerfilViewModel();
 
   const resumen =
@@ -52,25 +66,20 @@ export function ConsultarPerfilScreen({
       <View style={[perfilSharedStyles.root, { backgroundColor: colors.background }]}>
         <AdsHeader title="Consultar perfil" subtitle="Sin expediente seleccionado" onBack={onBack} />
         <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
-          <View
-            style={[
-              perfilSharedStyles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border, alignItems: 'center' },
-            ]}
-          >
+          <AdsCard style={styles.emptyCard}>
             <AdsIcon name="user" size={32} color={colors.primary} />
             <Text style={[AdsTypography.section, { color: colors.ink }]}>
               No hay perfil activo
             </Text>
             {onCambiarInfante ? (
-              <TouchableOpacity
+              <AdsButton
+                title="Elegir infante"
+                variant="primary"
                 onPress={onCambiarInfante}
-                style={[perfilSharedStyles.primaryButton, { backgroundColor: colors.primary }]}
-              >
-                <Text style={[AdsTypography.label, { color: solidContrastText }]}>Elegir infante</Text>
-              </TouchableOpacity>
+                style={styles.fullWidthButton}
+              />
             ) : null}
-          </View>
+          </AdsCard>
         </ScrollView>
       </View>
     );
@@ -84,25 +93,18 @@ export function ConsultarPerfilScreen({
         title="Consultar perfil"
         subtitle="Expediente cifrado en tu dispositivo"
         onBack={onBack}
-        actionLabel={onEditar ? 'Editar' : undefined}
-        onActionPress={onEditar ? () => onEditar(infante.idInfante) : undefined}
       />
 
       <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
         {/* Tarjeta cabecera del infante */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <View style={styles.headerRow}>
             <View style={[styles.avatar, { backgroundColor: colors.soft }]}>
               <Text style={[AdsTypography.title, { color: colors.primary }]}>
                 {obtenerIniciales(infante.nombreCompleto)}
               </Text>
             </View>
-            <View style={{ flex: 1, gap: 4 }}>
+            <View style={styles.headerInfo}>
               <Text style={[AdsTypography.title, { color: colors.ink }]}>
                 {infante.nombreCompleto}
               </Text>
@@ -123,16 +125,12 @@ export function ConsultarPerfilScreen({
           <FilaDetalle
             label="Antecedentes médicos relevantes"
             valor={infante.antecedentesMedicos || 'Sin antecedentes registrados'}
+            isLast
           />
-        </View>
+        </AdsCard>
 
         {/* Tarjeta del cuidador */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Cuidador responsable
           </Text>
@@ -141,16 +139,12 @@ export function ConsultarPerfilScreen({
           <FilaDetalle
             label="Teléfono de contacto"
             valor={cuidador.telefonoContacto || 'No registrado'}
+            isLast
           />
-        </View>
+        </AdsCard>
 
         {/* Resumen rápido del historial */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Estado del expediente
           </Text>
@@ -169,48 +163,56 @@ export function ConsultarPerfilScreen({
           <FilaDetalle
             label="Hitos del desarrollo (EDI)"
             valor={`${hitos.completados} de ${hitos.total} hitos alcanzados (${hitos.porcentaje}%)`}
+            isLast
           />
-        </View>
+        </AdsCard>
 
-        <View style={perfilSharedStyles.buttonRow}>
-          {onCambiarInfante ? (
-            <TouchableOpacity
-              onPress={onCambiarInfante}
-              accessibilityRole="button"
-              style={[
-                perfilSharedStyles.secondaryButton,
-                { flex: 1, borderColor: colors.border, backgroundColor: colors.surface },
-              ]}
-            >
-              <Text style={[AdsTypography.label, { color: colors.ink }]}>Cambiar infante</Text>
-            </TouchableOpacity>
-          ) : null}
+        {onCambiarInfante || onEditar ? (
+          <View style={perfilSharedStyles.buttonRow}>
+            {onCambiarInfante ? (
+              <AdsButton
+                title="Cambiar infante"
+                variant="secondary"
+                compact
+                onPress={onCambiarInfante}
+                style={perfilSharedStyles.rowButton}
+              />
+            ) : null}
 
-          {onEditar ? (
-            <TouchableOpacity
-              onPress={() => onEditar(infante.idInfante)}
-              accessibilityRole="button"
-              style={[
-                perfilSharedStyles.primaryButton,
-                { flex: 1, backgroundColor: colors.primary },
-              ]}
-            >
-              <AdsIcon name="edit" size={18} color={solidContrastText} />
-              <Text style={[AdsTypography.label, { color: solidContrastText }]}>Editar perfil</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
+            {onEditar ? (
+              <AdsButton
+                title="Editar perfil"
+                variant="primary"
+                compact
+                leftIcon="edit"
+                onPress={() => onEditar(infante.idInfante)}
+                style={perfilSharedStyles.rowButton}
+              />
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  emptyCard: {
+    alignItems: 'center',
+    gap: AdsSpacing.md,
+  },
+  fullWidthButton: {
+    alignSelf: 'stretch',
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: AdsSpacing.md,
     marginBottom: AdsSpacing.xs,
+  },
+  headerInfo: {
+    flex: 1,
+    gap: 4,
   },
   avatar: {
     width: 56,
@@ -221,7 +223,6 @@ const styles = StyleSheet.create({
   },
   detailRow: {
     paddingVertical: AdsSpacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 2,
   },
 });

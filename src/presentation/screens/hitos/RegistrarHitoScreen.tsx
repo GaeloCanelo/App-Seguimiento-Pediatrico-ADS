@@ -120,7 +120,7 @@ export function RegistrarHitoScreen({
   return (
     <KeyboardAvoidingView
       style={[hitoSharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Registrar hito"
@@ -171,12 +171,14 @@ export function RegistrarHitoScreen({
               <AdsButton
                 title="Cancelar"
                 variant="secondary"
+                compact
                 onPress={onCancelar ?? onBack}
                 disabled={guardando}
                 style={hitoSharedStyles.flexBtn}
               />
               <AdsButton
                 title="Marcar alcanzado"
+                compact
                 leftIcon="check"
                 onPress={() => void manejarGuardar()}
                 loading={guardando}

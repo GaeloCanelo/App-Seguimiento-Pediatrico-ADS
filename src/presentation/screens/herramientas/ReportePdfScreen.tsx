@@ -8,6 +8,8 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -40,7 +42,7 @@ export interface ReportePdfScreenProps {
 }
 
 export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) {
-  const { colors } = useAdsTheme();
+  const { colors, resolvedTheme } = useAdsTheme();
   const vm = useReporteViewModel();
   const hoy = hoyIso();
 
@@ -51,6 +53,8 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
   const handleGenerar = async () => {
     const generado = await vm.generarReporte();
     if (generado) {
+      vm.setContrasena('');
+      vm.setConfirmacionContrasena('');
       onGenerado?.(generado);
     }
   };
@@ -63,7 +67,10 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
     Boolean(vm.resumen?.tieneDatosSuficientes);
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.root, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <AdsHeader
         title="Reporte PDF"
         subtitle={
@@ -85,7 +92,16 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
             icon="user"
             title="No hay un infante activo"
             body="Crea o selecciona un perfil en Inicio para poder recopilar mediciones, vacunas e hitos en un reporte."
-          />
+          >
+            {onBack ? (
+              <AdsButton
+                title="Volver"
+                variant="secondary"
+                onPress={onBack}
+                style={styles.emptyBackBtn}
+              />
+            ) : null}
+          </AdsNotice>
         ) : (
           <>
             {/* Selector de período (21 / 21b) */}
@@ -232,7 +248,11 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
                   value={vm.protegerConContrasena}
                   onValueChange={vm.setProtegerConContrasena}
                   trackColor={{ false: colors.border, true: colors.primary }}
-                  thumbColor={colors.white}
+                  thumbColor={
+                    resolvedTheme === 'dark' && vm.protegerConContrasena
+                      ? colors.background
+                      : colors.white
+                  }
                   accessibilityLabel="Proteger reporte con contraseña"
                   testID="reporte-switch-password"
                 />
@@ -289,6 +309,15 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
               body={LEYENDA_DESLINDE_MEDICO}
             />
 
+            {vm.errorRango ? (
+              <AdsNotice
+                variant="peach"
+                icon="alert"
+                title="Rango de fechas inválido"
+                body={vm.errorRango}
+              />
+            ) : null}
+
             {vm.errorGlobal ? (
               <AdsNotice
                 variant="peach"
@@ -313,7 +342,7 @@ export function ReportePdfScreen({ onBack, onGenerado }: ReportePdfScreenProps) 
           </>
         )}
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -371,5 +400,9 @@ const styles = StyleSheet.create({
   passwordFields: {
     gap: AdsSpacing.md,
     paddingTop: AdsSpacing.xs,
+  },
+  emptyBackBtn: {
+    marginTop: AdsSpacing.sm,
+    alignSelf: 'flex-start',
   },
 });

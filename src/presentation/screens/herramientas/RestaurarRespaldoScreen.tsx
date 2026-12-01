@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   AdsButton,
   AdsCard,
@@ -38,7 +38,10 @@ export function RestaurarRespaldoScreen({
     : '';
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
+    <KeyboardAvoidingView
+      style={[styles.root, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <AdsHeader
         title="Restaurar respaldo"
         subtitle="Importación cifrada con verificación ACID"
@@ -214,7 +217,7 @@ export function RestaurarRespaldoScreen({
         onCancel={vm.cancelarConfirmacion}
         testID="restaurar-dialog-confirmacion"
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

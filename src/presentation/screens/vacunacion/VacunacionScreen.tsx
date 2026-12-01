@@ -24,7 +24,7 @@ import {
 } from '../../components';
 import { useOnScreenFocus } from '../../hooks/useOnScreenFocus';
 import { useAdsTheme } from '../../theme/ThemeContext';
-import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
+import { AdsRadius, AdsSpacing, AdsTouchTarget, AdsTypography } from '../../theme/tokens';
 import {
   formatearEdadRecomendada,
   formatearFechaClinica,
@@ -56,6 +56,7 @@ export function VacunacionScreen({
     estadoSeleccionado,
     setEtapaSeleccionada,
     setEstadoSeleccionado,
+    limpiarFiltros,
     cargando,
     error,
     recargar,
@@ -88,15 +89,17 @@ export function VacunacionScreen({
   }
 
   const manejarPresionDosis = (item: VacunaConRegistro) => {
+    if (onVerDetalle) {
+      onVerDetalle(item);
+      return;
+    }
     if (onSeleccionarVacuna) {
       onSeleccionarVacuna(item);
       return;
     }
-    if (item.estado === 'Pendiente' && onRegistrarVacuna) {
-      onRegistrarVacuna(item);
-      return;
+    if (item.estado === 'Pendiente') {
+      onRegistrarVacuna?.(item);
     }
-    onVerDetalle?.(item);
   };
 
   return (
@@ -210,6 +213,12 @@ export function VacunacionScreen({
             <Text style={[AdsTypography.body, { color: colors.muted, textAlign: 'center' }]}>
               Prueba seleccionando otra etapa o cambiando el filtro de estado.
             </Text>
+            <AdsButton
+              title="Restablecer filtros"
+              variant="secondary"
+              onPress={limpiarFiltros}
+              testID="vacuna-restablecer-filtros-btn"
+            />
           </AdsCard>
         ) : (
           <View style={styles.listGroup}>
@@ -267,7 +276,10 @@ export function VacunacionScreen({
 
                     {!aplicada && onRegistrarVacuna ? (
                       <TouchableOpacity
-                        onPress={() => onRegistrarVacuna(item)}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          onRegistrarVacuna(item);
+                        }}
                         accessibilityRole="button"
                         style={[styles.quickRegisterPill, { backgroundColor: colors.soft }]}
                       >
@@ -325,7 +337,7 @@ const styles = StyleSheet.create({
     borderRadius: AdsRadius.pill,
   },
   filterBlock: {
-    gap: AdsSpacing.sm,
+    gap: AdsSpacing.xs + 2,
   },
   chipRow: {
     gap: AdsSpacing.sm,
@@ -351,8 +363,11 @@ const styles = StyleSheet.create({
     paddingTop: AdsSpacing.sm,
   },
   quickRegisterPill: {
-    paddingHorizontal: AdsSpacing.md,
-    paddingVertical: AdsSpacing.xs + 2,
+    minHeight: AdsTouchTarget.minIOS,
+    paddingHorizontal: AdsSpacing.lg,
+    paddingVertical: AdsSpacing.sm,
     borderRadius: AdsRadius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

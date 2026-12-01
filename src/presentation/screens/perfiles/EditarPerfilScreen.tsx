@@ -2,17 +2,12 @@
  * Pantalla 06 · Editar perfil + eliminación de infante con confirmación explícita (CU-01 / Act. 5 §8.2).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Parentesco, SexoInfante } from '../../../domain/models/types';
@@ -22,11 +17,14 @@ import {
   hoyIso,
   LIMITES_TEXTO,
 } from '../../../domain/services/ValidacionService';
+import { AdsButton } from '../../components/AdsButton';
+import { AdsCard } from '../../components/AdsCard';
 import { AdsDatePickerField } from '../../components/AdsDatePickerField';
+import { AdsDialog } from '../../components/AdsDialog';
 import { AdsHeader } from '../../components/AdsHeader';
-import { AdsIcon } from '../../components/AdsIcon';
+import { AdsNotice } from '../../components/AdsNotice';
 import { useAdsTheme } from '../../theme/ThemeContext';
-import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
+import { AdsTypography } from '../../theme/tokens';
 import {
   OPCIONES_PARENTESCO,
   OPCIONES_SEXO,
@@ -37,7 +35,6 @@ import {
   CampoFormulario,
   perfilSharedStyles,
   SelectorOpciones,
-  useSolidContrastColor,
 } from './perfilFormHelpers';
 
 export interface EditarPerfilScreenProps {
@@ -56,7 +53,7 @@ export function EditarPerfilScreen({
   onEliminado,
 }: EditarPerfilScreenProps) {
   const { colors } = useAdsTheme();
-  const solidContrastText = useSolidContrastColor();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { perfiles, resumenActivo, guardando, actualizarPerfil, eliminarPerfil } =
     usePerfilViewModel();
 
@@ -108,16 +105,11 @@ export function EditarPerfilScreen({
       <View style={[perfilSharedStyles.root, { backgroundColor: colors.background }]}>
         <AdsHeader title="Editar perfil" subtitle="Sin perfil disponible" onBack={onBack} />
         <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
-          <View
-            style={[
-              perfilSharedStyles.card,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
+          <AdsCard>
             <Text style={[AdsTypography.body, { color: colors.muted }]}>
               No se encontró un perfil activo para editar.
             </Text>
-          </View>
+          </AdsCard>
         </ScrollView>
       </View>
     );
@@ -166,6 +158,7 @@ export function EditarPerfilScreen({
     if (Object.keys(erroresCombinados).length > 0) {
       setErrores(erroresCombinados);
       setMensajeGeneral('Revisa los campos marcados en rojo antes de guardar.');
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -189,12 +182,12 @@ export function EditarPerfilScreen({
           antecedentesMedicos,
         },
       });
-      Alert.alert('Perfil guardado', 'Perfil guardado exitosamente.');
       onGuardado?.(actualizado);
     } catch (err) {
       setMensajeGeneral(
         err instanceof Error ? err.message : 'No fue posible actualizar el perfil.'
       );
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
     }
   };
 
@@ -207,13 +200,14 @@ export function EditarPerfilScreen({
       setMensajeGeneral(
         err instanceof Error ? err.message : 'No fue posible eliminar el perfil.'
       );
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
     }
   };
 
   return (
     <KeyboardAvoidingView
       style={[perfilSharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Editar perfil"
@@ -221,23 +215,16 @@ export function EditarPerfilScreen({
         onBack={onBack}
       />
 
-      <ScrollView contentContainerStyle={perfilSharedStyles.scrollContent}>
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={perfilSharedStyles.scrollContent}
+      >
         {mensajeGeneral ? (
-          <View style={[perfilSharedStyles.noticeBox, { backgroundColor: colors.peach }]}>
-            <AdsIcon name="alert" size={20} color={colors.peachInk} />
-            <Text style={[AdsTypography.body, { color: colors.peachInk, flex: 1 }]}>
-              {mensajeGeneral}
-            </Text>
-          </View>
+          <AdsNotice title="Revisa los datos" body={mensajeGeneral} variant="peach" />
         ) : null}
 
-        {/* Sección Cuidador */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Datos del cuidador
           </Text>
@@ -287,15 +274,9 @@ export function EditarPerfilScreen({
             maxLength={10}
             error={errores.telefonoContacto || undefined}
           />
-        </View>
+        </AdsCard>
 
-        {/* Sección Infante */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
+        <AdsCard style={perfilSharedStyles.cardContent}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
             Datos del infante
           </Text>
@@ -378,48 +359,30 @@ export function EditarPerfilScreen({
             maxLength={LIMITES_TEXTO.antecedentesMedicos}
             error={errores.antecedentesMedicos || undefined}
           />
-        </View>
+        </AdsCard>
 
         <View style={perfilSharedStyles.buttonRow}>
-          <TouchableOpacity
+          <AdsButton
+            title="Cancelar"
+            variant="secondary"
+            compact
+            disabled={guardando}
             onPress={onCancelar ?? onBack}
-            disabled={guardando}
-            accessibilityRole="button"
-            style={[
-              perfilSharedStyles.secondaryButton,
-              { flex: 1, borderColor: colors.border, backgroundColor: colors.surface },
-            ]}
-          >
-            <Text style={[AdsTypography.label, { color: colors.ink }]}>Cancelar</Text>
-          </TouchableOpacity>
+            style={perfilSharedStyles.rowButton}
+          />
 
-          <TouchableOpacity
+          <AdsButton
+            title={guardando ? 'Guardando...' : 'Guardar cambios'}
+            variant="primary"
+            compact
+            leftIcon="check"
+            loading={guardando}
             onPress={manejarGuardar}
-            disabled={guardando}
-            accessibilityRole="button"
-            style={[
-              perfilSharedStyles.primaryButton,
-              { flex: 1, backgroundColor: colors.primary, opacity: guardando ? 0.7 : 1 },
-            ]}
-          >
-            {guardando ? (
-              <ActivityIndicator size="small" color={solidContrastText} />
-            ) : (
-              <AdsIcon name="check" size={18} color={solidContrastText} />
-            )}
-            <Text style={[AdsTypography.label, { color: solidContrastText }]}>
-              {guardando ? 'Guardando...' : 'Guardar cambios'}
-            </Text>
-          </TouchableOpacity>
+            style={perfilSharedStyles.rowButton}
+          />
         </View>
 
-        {/* Zona de peligro: Eliminar perfil */}
-        <View
-          style={[
-            perfilSharedStyles.card,
-            { backgroundColor: colors.surface, borderColor: colors.danger },
-          ]}
-        >
+        <AdsCard style={[perfilSharedStyles.cardContent, { borderColor: colors.danger }]}>
           <Text style={[AdsTypography.section, { color: colors.danger }]}>
             Eliminar expediente
           </Text>
@@ -428,97 +391,26 @@ export function EditarPerfilScreen({
             dosis de vacunación e hitos registrados en este dispositivo.
           </Text>
 
-          <TouchableOpacity
-            onPress={() => setConfirmandoEliminacion(true)}
+          <AdsButton
+            title="Eliminar perfil"
+            variant="danger"
+            leftIcon="trash"
             disabled={guardando}
-            accessibilityRole="button"
-            style={[
-              perfilSharedStyles.primaryButton,
-              { backgroundColor: colors.danger },
-            ]}
-          >
-            <AdsIcon name="trash" size={18} color={solidContrastText} />
-            <Text style={[AdsTypography.label, { color: solidContrastText }]}>Eliminar perfil</Text>
-          </TouchableOpacity>
-        </View>
+            onPress={() => setConfirmandoEliminacion(true)}
+          />
+        </AdsCard>
       </ScrollView>
 
-      {/* Modal de confirmación explícita para borrado en cascada */}
-      <Modal
+      <AdsDialog
         visible={confirmandoEliminacion}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setConfirmandoEliminacion(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <View style={[styles.modalIcon, { backgroundColor: colors.peach }]}>
-              <AdsIcon name="alert" size={26} color={colors.danger} />
-            </View>
-            <Text style={[AdsTypography.title, { color: colors.ink, textAlign: 'center' }]}>
-              ¿Eliminar perfil?
-            </Text>
-            <Text style={[AdsTypography.body, { color: colors.muted, textAlign: 'center' }]}>
-              Se eliminará permanentemente el expediente de{' '}
-              <Text style={{ fontWeight: '700', color: colors.ink }}>
-                {objetivo.infante.nombreCompleto}
-              </Text>
-              , incluyendo todas sus mediciones, vacunas e hitos. Esta acción no se puede deshacer.
-            </Text>
-
-            <View style={perfilSharedStyles.buttonRow}>
-              <TouchableOpacity
-                onPress={() => setConfirmandoEliminacion(false)}
-                accessibilityRole="button"
-                style={[
-                  perfilSharedStyles.secondaryButton,
-                  { flex: 1, borderColor: colors.border, backgroundColor: colors.background },
-                ]}
-              >
-                <Text style={[AdsTypography.label, { color: colors.ink }]}>Conservar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={ejecutarEliminacion}
-                accessibilityRole="button"
-                style={[
-                  perfilSharedStyles.primaryButton,
-                  { flex: 1, backgroundColor: colors.danger },
-                ]}
-              >
-                <Text style={[AdsTypography.label, { color: solidContrastText }]}>Sí, eliminar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+        variant="destructive"
+        title="¿Eliminar perfil?"
+        message={`Se eliminará permanentemente el expediente de ${objetivo.infante.nombreCompleto}, incluyendo todas sus mediciones, vacunas e hitos. Esta acción no se puede deshacer.`}
+        confirmLabel="Sí, eliminar"
+        cancelLabel="Conservar"
+        onConfirm={ejecutarEliminacion}
+        onCancel={() => setConfirmandoEliminacion(false)}
+      />
     </KeyboardAvoidingView>
   );
 }
-
-const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(16, 26, 43, 0.58)',
-    justifyContent: 'center',
-    padding: AdsSpacing.xl,
-  },
-  modalCard: {
-    borderRadius: AdsRadius.lg,
-    padding: AdsSpacing.xl,
-    borderWidth: 1,
-    gap: AdsSpacing.md,
-    alignItems: 'center',
-  },
-  modalIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

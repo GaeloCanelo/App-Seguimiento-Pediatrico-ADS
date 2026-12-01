@@ -22,10 +22,23 @@ export interface DetalleHitoScreenProps {
   onCorregir?: (hito: HitoConRegistro) => void;
 }
 
-function FilaDetalle({ label, valor }: { label: string; valor: string }) {
+function FilaDetalle({
+  label,
+  valor,
+  isLast = false,
+}: {
+  label: string;
+  valor: string;
+  isLast?: boolean;
+}) {
   const { colors } = useAdsTheme();
   return (
-    <View style={[styles.detailRow, { borderBottomColor: colors.border }]}>
+    <View
+      style={[
+        styles.detailRow,
+        !isLast ? { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border } : null,
+      ]}
+    >
       <Text style={[AdsTypography.caption, { color: colors.muted }]}>{label}</Text>
       <Text style={[AdsTypography.body, { color: colors.ink, fontWeight: '500' }]}>{valor}</Text>
     </View>
@@ -119,6 +132,7 @@ export function DetalleHitoScreen({
               <FilaDetalle
                 label="Observaciones"
                 valor={hito.observaciones || 'Sin observaciones'}
+                isLast
               />
             </AdsCard>
 
@@ -154,7 +168,6 @@ const styles = StyleSheet.create({
   },
   detailRow: {
     paddingVertical: AdsSpacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 2,
   },
 });

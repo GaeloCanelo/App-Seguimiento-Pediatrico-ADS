@@ -145,7 +145,7 @@ export function RegistrarVacunaScreen({
   return (
     <KeyboardAvoidingView
       style={[sharedStyles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Registrar vacuna"
@@ -199,12 +199,14 @@ export function RegistrarVacunaScreen({
               <AdsButton
                 title="Cancelar"
                 variant="secondary"
+                compact
                 onPress={onCancelar ?? onBack}
                 disabled={guardando}
                 style={sharedStyles.flexBtn}
               />
               <AdsButton
                 title="Guardar dosis"
+                compact
                 leftIcon="check"
                 onPress={() => void manejarGuardar()}
                 loading={guardando}

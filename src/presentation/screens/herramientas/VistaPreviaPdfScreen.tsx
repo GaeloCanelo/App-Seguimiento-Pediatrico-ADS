@@ -5,9 +5,11 @@
  * o Abrir/Descifrar en el visor del sistema.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -52,6 +54,12 @@ export function VistaPreviaPdfScreen({
   const [unlockModalVisible, setUnlockModalVisible] = useState(false);
   const [passwordUnlock, setPasswordUnlock] = useState('');
   const [errorUnlock, setErrorUnlock] = useState<string | null>(null);
+
+  useEffect(() => {
+    setResultado(resultadoInicial);
+    setMensajeOk(null);
+    setErrorAccion(null);
+  }, [resultadoInicial]);
 
   const { datos } = resultado;
   const ultimasMediciones = datos.mediciones.slice(-4).reverse();
@@ -337,6 +345,7 @@ export function VistaPreviaPdfScreen({
             <AdsButton
               title="Guardar"
               variant="secondary"
+              compact
               leftIcon="download"
               loading={ocupado}
               onPress={handleGuardar}
@@ -346,6 +355,7 @@ export function VistaPreviaPdfScreen({
             <AdsButton
               title="Compartir"
               variant="primary"
+              compact
               leftIcon="share"
               loading={ocupado}
               onPress={handleCompartir}
@@ -385,56 +395,63 @@ export function VistaPreviaPdfScreen({
         onRequestClose={() => setUnlockModalVisible(false)}
         statusBarTranslucent
       >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setUnlockModalVisible(false)}
+        <KeyboardAvoidingView
+          style={styles.modalKeyboard}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
+            style={styles.modalBackdrop}
+            onPress={() => setUnlockModalVisible(false)}
           >
-            <Text style={[AdsTypography.section, { color: colors.ink }]}>
-              Desbloquear reporte (.adspdf)
-            </Text>
-            <Text style={[AdsTypography.body, { color: colors.muted }]}>
-              Ingresa la contraseña definida al generar este reporte para abrir el PDF en tu visor.
-            </Text>
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={[
+                styles.modalCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[AdsTypography.section, { color: colors.ink }]}>
+                Desbloquear reporte (.adspdf)
+              </Text>
+              <Text style={[AdsTypography.body, { color: colors.muted }]}>
+                Ingresa la contraseña definida al generar este reporte para abrir el PDF en tu visor.
+              </Text>
 
-            <AdsField
-              label="Contraseña"
-              required
-              secureTextEntry
-              leftIcon="lock"
-              maxLength={LIMITES_TEXTO.contrasena}
-              value={passwordUnlock}
-              onChangeText={(txt) => {
-                setPasswordUnlock(txt);
-                setErrorUnlock(null);
-              }}
-              error={errorUnlock}
-              placeholder="Contraseña del reporte"
-            />
+              <AdsField
+                label="Contraseña"
+                required
+                secureTextEntry
+                leftIcon="lock"
+                maxLength={LIMITES_TEXTO.contrasena}
+                value={passwordUnlock}
+                onChangeText={(txt) => {
+                  setPasswordUnlock(txt);
+                  setErrorUnlock(null);
+                }}
+                error={errorUnlock}
+                placeholder="Contraseña del reporte"
+              />
 
-            <View style={styles.actionsRow}>
-              <AdsButton
-                title="Cancelar"
-                variant="secondary"
-                onPress={() => setUnlockModalVisible(false)}
-                style={styles.flexButton}
-              />
-              <AdsButton
-                title="Abrir PDF"
-                variant="primary"
-                loading={ocupado}
-                onPress={handleConfirmarUnlock}
-                style={styles.flexButton}
-              />
-            </View>
+              <View style={styles.actionsRow}>
+                <AdsButton
+                  title="Cancelar"
+                  variant="secondary"
+                  compact
+                  onPress={() => setUnlockModalVisible(false)}
+                  style={styles.flexButton}
+                />
+                <AdsButton
+                  title="Abrir PDF"
+                  variant="primary"
+                  compact
+                  loading={ocupado}
+                  onPress={handleConfirmarUnlock}
+                  style={styles.flexButton}
+                />
+              </View>
+            </Pressable>
           </Pressable>
-        </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -515,6 +532,9 @@ const styles = StyleSheet.create({
     gap: AdsSpacing.sm,
   },
   flexButton: {
+    flex: 1,
+  },
+  modalKeyboard: {
     flex: 1,
   },
   modalBackdrop: {

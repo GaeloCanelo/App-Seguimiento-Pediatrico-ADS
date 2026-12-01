@@ -4,7 +4,7 @@
  * muestra avisos amarillos no bloqueantes y permite eliminar con diálogo AdsDialog.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -87,11 +87,40 @@ export function EditarMedicionScreen({
     medicionActual ? String(medicionActual.perimetroCefalicoCm) : ''
   );
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [errores, setErrores] = useState<Record<string, string>>({});
+  const [advertenciasEnVivo, setAdvertenciasEnVivo] = useState<string[]>(() =>
+    medicionActual
+      ? validarFormulario({
+          fechaMedicion: medicionActual.fechaMedicion,
+          pesoTexto: String(medicionActual.pesoKg),
+          tallaTexto: String(medicionActual.tallaCm),
+          perimetroTexto: String(medicionActual.perimetroCefalicoCm),
+        }).advertencias
+      : []
+  );
   const [mensajeGeneral, setMensajeGeneral] = useState<string | null>(null);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<boolean>(false);
   const [medicionDuplicada, setMedicionDuplicada] =
     useState<MedicionSomatometrica | null>(null);
+
+  const evaluarAdvertencias = useCallback(
+    (fecha: string, peso: string, talla: string, perimetro: string) => {
+      if (!peso.trim() && !talla.trim() && !perimetro.trim()) {
+        setAdvertenciasEnVivo([]);
+        return;
+      }
+      setAdvertenciasEnVivo(
+        validarFormulario({
+          fechaMedicion: fecha,
+          pesoTexto: peso,
+          tallaTexto: talla,
+          perimetroTexto: perimetro,
+        }).advertencias
+      );
+    },
+    [validarFormulario]
+  );
 
   useEffect(() => {
     if (medicionEnLista || medicionProp || idObjetivo === undefined) {
@@ -120,25 +149,18 @@ export function EditarMedicionScreen({
     if (!medicionActual) {
       return;
     }
-    setFechaMedicion(medicionActual.fechaMedicion);
-    setPesoTexto(String(medicionActual.pesoKg));
-    setTallaTexto(String(medicionActual.tallaCm));
-    setPerimetroTexto(String(medicionActual.perimetroCefalicoCm));
+    const f = medicionActual.fechaMedicion;
+    const p = String(medicionActual.pesoKg);
+    const t = String(medicionActual.tallaCm);
+    const pc = String(medicionActual.perimetroCefalicoCm);
+    setFechaMedicion(f);
+    setPesoTexto(p);
+    setTallaTexto(t);
+    setPerimetroTexto(pc);
     setErrores({});
     setMensajeGeneral(null);
-  }, [medicionActual?.idMedicion]);
-
-  const advertenciasEnVivo = useMemo(() => {
-    if (!fechaMedicion && !pesoTexto && !tallaTexto && !perimetroTexto) {
-      return [];
-    }
-    return validarFormulario({
-      fechaMedicion,
-      pesoTexto,
-      tallaTexto,
-      perimetroTexto,
-    }).advertencias;
-  }, [fechaMedicion, pesoTexto, tallaTexto, perimetroTexto, validarFormulario]);
+    evaluarAdvertencias(f, p, t, pc);
+  }, [medicionActual?.idMedicion, evaluarAdvertencias]);
 
   const limpiarErrorCampo = (campo: string) => {
     if (errores[campo]) {
@@ -161,7 +183,9 @@ export function EditarMedicionScreen({
 
     if (!validacion.valido) {
       setErrores(validacion.errores);
+      setAdvertenciasEnVivo(validacion.advertencias);
       setMensajeGeneral('Corrige los campos marcados en rojo antes de guardar.');
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -258,7 +282,7 @@ export function EditarMedicionScreen({
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Editar medición"
@@ -269,6 +293,7 @@ export function EditarMedicionScreen({
       />
 
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -286,6 +311,7 @@ export function EditarMedicionScreen({
           onChangeFecha={(iso) => {
             setFechaMedicion(iso);
             limpiarErrorCampo('fechaMedicion');
+            evaluarAdvertencias(iso, pesoTexto, tallaTexto, perimetroTexto);
           }}
           onChangePeso={(txt) => {
             setPesoTexto(txt);
@@ -299,12 +325,16 @@ export function EditarMedicionScreen({
             setPerimetroTexto(txt);
             limpiarErrorCampo('perimetroCefalicoCm');
           }}
+          onBlurCampo={() =>
+            evaluarAdvertencias(fechaMedicion, pesoTexto, tallaTexto, perimetroTexto)
+          }
         />
 
         <View style={styles.actionsRow}>
           <AdsButton
             title="Cancelar"
             variant="secondary"
+            compact
             disabled={guardando}
             onPress={onCancelar ?? onBack}
             style={styles.actionBtn}
@@ -312,6 +342,7 @@ export function EditarMedicionScreen({
           <AdsButton
             title={guardando ? 'Guardando...' : 'Guardar cambios'}
             variant={guardando ? 'loading' : 'primary'}
+            compact
             leftIcon="check"
             onPress={() => void manejarGuardar()}
             style={styles.actionBtn}

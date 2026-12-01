@@ -61,6 +61,7 @@ export function HitosScreen({
     categoriaSeleccionada,
     setEtapaSeleccionada,
     setCategoriaSeleccionada,
+    limpiarFiltros,
     cargando,
     error,
     recargar,
@@ -115,15 +116,17 @@ export function HitosScreen({
   }
 
   const manejarPresionHito = (item: HitoConRegistro) => {
+    if (onVerDetalle) {
+      onVerDetalle(item);
+      return;
+    }
     if (onSeleccionarHito) {
       onSeleccionarHito(item);
       return;
     }
-    if (item.estado === 'Pendiente' && onRegistrarHito) {
-      onRegistrarHito(item);
-      return;
+    if (item.estado === 'Pendiente') {
+      onRegistrarHito?.(item);
     }
-    onVerDetalle?.(item);
   };
 
   return (
@@ -279,6 +282,12 @@ export function HitosScreen({
             <Text style={[AdsTypography.body, { color: colors.muted, textAlign: 'center' }]}>
               Cambia la etapa o la categoría seleccionada para explorar otras habilidades.
             </Text>
+            <AdsButton
+              title="Restablecer filtros"
+              variant="secondary"
+              onPress={limpiarFiltros}
+              testID="hitos-restablecer-filtros-btn"
+            />
           </AdsCard>
         ) : (
           <View style={styles.listGroup}>
@@ -331,7 +340,10 @@ export function HitosScreen({
 
                     {!alcanzado && onRegistrarHito ? (
                       <TouchableOpacity
-                        onPress={() => onRegistrarHito(item)}
+                        onPress={(e) => {
+                          e.stopPropagation?.();
+                          onRegistrarHito(item);
+                        }}
                         accessibilityRole="button"
                         style={[styles.quickMarkPill, { backgroundColor: colors.lavender }]}
                       >
@@ -398,7 +410,7 @@ const styles = StyleSheet.create({
     borderRadius: AdsRadius.pill,
   },
   filterBlock: {
-    gap: AdsSpacing.sm,
+    gap: AdsSpacing.xs + 2,
   },
   stageSelector: {
     minHeight: AdsTouchTarget.minAndroid,
@@ -423,11 +435,13 @@ const styles = StyleSheet.create({
   },
   suggestedPill: {
     alignSelf: 'flex-start',
+    minHeight: AdsTouchTarget.minIOS,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: AdsSpacing.md,
-    paddingVertical: AdsSpacing.xs + 2,
+    paddingHorizontal: AdsSpacing.lg,
+    paddingVertical: AdsSpacing.sm,
     borderRadius: AdsRadius.pill,
   },
   chipRow: {
@@ -454,8 +468,11 @@ const styles = StyleSheet.create({
     paddingTop: AdsSpacing.sm,
   },
   quickMarkPill: {
-    paddingHorizontal: AdsSpacing.md,
-    paddingVertical: AdsSpacing.xs + 2,
+    minHeight: AdsTouchTarget.minIOS,
+    paddingHorizontal: AdsSpacing.lg,
+    paddingVertical: AdsSpacing.sm,
     borderRadius: AdsRadius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

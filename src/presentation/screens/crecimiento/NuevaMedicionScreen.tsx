@@ -4,7 +4,7 @@
  * y detección de duplicado en la misma fecha con diálogo para editar la existente.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -52,6 +52,7 @@ export function NuevaMedicionScreen({
     registrarMedicion,
   } = useCrecimientoViewModel();
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [fechaMedicion, setFechaMedicion] = useState<string>(
     fechaInicial || hoyIso()
   );
@@ -59,22 +60,27 @@ export function NuevaMedicionScreen({
   const [tallaTexto, setTallaTexto] = useState<string>('');
   const [perimetroTexto, setPerimetroTexto] = useState<string>('');
   const [errores, setErrores] = useState<Record<string, string>>({});
+  const [advertenciasEnVivo, setAdvertenciasEnVivo] = useState<string[]>([]);
   const [mensajeGeneral, setMensajeGeneral] = useState<string | null>(null);
   const [medicionDuplicada, setMedicionDuplicada] =
     useState<MedicionSomatometrica | null>(null);
 
-  const advertenciasEnVivo = useMemo(() => {
-    if (!pesoTexto.trim() && !tallaTexto.trim() && !perimetroTexto.trim()) {
-      return [];
-    }
-    const res = validarFormulario({
-      fechaMedicion,
-      pesoTexto,
-      tallaTexto,
-      perimetroTexto,
-    });
-    return res.advertencias;
-  }, [fechaMedicion, pesoTexto, tallaTexto, perimetroTexto, validarFormulario]);
+  const evaluarAdvertencias = useCallback(
+    (fecha: string, peso: string, talla: string, perimetro: string) => {
+      if (!peso.trim() && !talla.trim() && !perimetro.trim()) {
+        setAdvertenciasEnVivo([]);
+        return;
+      }
+      const res = validarFormulario({
+        fechaMedicion: fecha,
+        pesoTexto: peso,
+        tallaTexto: talla,
+        perimetroTexto: perimetro,
+      });
+      setAdvertenciasEnVivo(res.advertencias);
+    },
+    [validarFormulario]
+  );
 
   const limpiarErrorCampo = (campo: string) => {
     if (errores[campo]) {
@@ -97,7 +103,9 @@ export function NuevaMedicionScreen({
 
     if (!validacion.valido) {
       setErrores(validacion.errores);
+      setAdvertenciasEnVivo(validacion.advertencias);
       setMensajeGeneral('Corrige los campos marcados en rojo para continuar.');
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
       return;
     }
 
@@ -158,7 +166,7 @@ export function NuevaMedicionScreen({
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <AdsHeader
         title="Nueva medición"
@@ -167,6 +175,7 @@ export function NuevaMedicionScreen({
       />
 
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -184,6 +193,7 @@ export function NuevaMedicionScreen({
           onChangeFecha={(iso) => {
             setFechaMedicion(iso);
             limpiarErrorCampo('fechaMedicion');
+            evaluarAdvertencias(iso, pesoTexto, tallaTexto, perimetroTexto);
           }}
           onChangePeso={(txt) => {
             setPesoTexto(txt);
@@ -197,12 +207,16 @@ export function NuevaMedicionScreen({
             setPerimetroTexto(txt);
             limpiarErrorCampo('perimetroCefalicoCm');
           }}
+          onBlurCampo={() =>
+            evaluarAdvertencias(fechaMedicion, pesoTexto, tallaTexto, perimetroTexto)
+          }
         />
 
         <View style={styles.actionsRow}>
           <AdsButton
             title="Cancelar"
             variant="secondary"
+            compact
             disabled={guardando}
             onPress={onCancelar ?? onBack}
             style={styles.actionBtn}
@@ -210,6 +224,7 @@ export function NuevaMedicionScreen({
           <AdsButton
             title={guardando ? 'Guardando...' : 'Guardar medición'}
             variant={guardando ? 'loading' : 'primary'}
+            compact
             leftIcon="check"
             onPress={() => void manejarGuardar()}
             style={styles.actionBtn}

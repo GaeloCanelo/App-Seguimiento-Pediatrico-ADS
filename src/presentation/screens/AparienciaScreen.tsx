@@ -101,7 +101,7 @@ export function AparienciaScreen({ onBack }: AparienciaScreenProps) {
                   }
                   style={{
                     borderColor: isSelected ? colors.primary : colors.border,
-                    borderWidth: isSelected ? 2 : 1,
+                    borderWidth: 2,
                   }}
                   rightAccessory={
                     <View

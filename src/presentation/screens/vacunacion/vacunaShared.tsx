@@ -46,12 +46,22 @@ export function VacunaEstadoBadge({ estado }: { estado: VacunaConRegistro['estad
 
 export function VacunaResumenCard({ vacuna }: { vacuna: VacunaConRegistro }) {
   const { colors } = useAdsTheme();
+  const aplicada = vacuna.estado === 'Aplicada';
 
   return (
     <AdsCard>
       <View style={sharedStyles.headerRow}>
-        <View style={[sharedStyles.iconBubble, { backgroundColor: colors.peach }]}>
-          <AdsIcon name="syringe" size={20} color={colors.peachInk} />
+        <View
+          style={[
+            sharedStyles.iconBubble,
+            { backgroundColor: aplicada ? colors.mint : colors.peach },
+          ]}
+        >
+          <AdsIcon
+            name="syringe"
+            size={20}
+            color={aplicada ? colors.ink : colors.peachInk}
+          />
         </View>
         <View style={sharedStyles.titleWrap}>
           <Text style={[AdsTypography.section, { color: colors.ink }]}>
@@ -175,7 +185,7 @@ export const sharedStyles = StyleSheet.create({
   },
   scrollContent: {
     padding: AdsSpacing.xl,
-    gap: AdsSpacing.lg,
+    gap: AdsSpacing.md,
     paddingBottom: AdsSpacing.xxl * 2,
   },
   headerRow: {
