@@ -15,6 +15,10 @@ import {
 } from 'react-native';
 import { HitoConRegistro } from '../../../domain/services/HitoService';
 import { AdsButton, AdsCard, AdsDialog, AdsHeader } from '../../components';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import { hitosViewModel, useHitosViewModel } from '../../viewmodels/HitosViewModel';
@@ -61,6 +65,23 @@ export function CorregirHitoScreen({
   const [errorFecha, setErrorFecha] = useState<string | null>(null);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [dialogoDesmarcarVisible, setDialogoDesmarcarVisible] = useState<boolean>(false);
+
+  const hayCambiosSinGuardar =
+    !cargandoDetalle &&
+    Boolean(hito) &&
+    (fechaConsecucion !== (hito?.fechaConsecucion ?? '') ||
+      observaciones.trim() !== (hito?.observaciones ?? '').trim());
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+    isSaving: guardando,
+  });
 
   useEffect(() => {
     if (hito && hito.idRegistroHito === idRegistroHito) {
@@ -114,6 +135,7 @@ export function CorregirHitoScreen({
         fechaConsecucion,
         observaciones,
       });
+      allowNextExit();
       onGuardado?.(actualizado);
     } catch (err) {
       setErrorGeneral(
@@ -131,6 +153,7 @@ export function CorregirHitoScreen({
 
     try {
       const revertido = await desmarcarHito(hito.idRegistroHito);
+      allowNextExit();
       onDesmarcado?.(revertido);
     } catch (err) {
       setErrorGeneral(
@@ -147,7 +170,7 @@ export function CorregirHitoScreen({
       <AdsHeader
         title="Corregir hito"
         subtitle={infanteActivo ? infanteActivo.nombreCompleto : 'Editar hito EDI'}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -185,7 +208,9 @@ export function CorregirHitoScreen({
                 title="Cancelar"
                 variant="secondary"
                 compact
-                onPress={onCancelar ?? onBack}
+                onPress={
+                  onCancelar || onBack ? () => requestExit(onCancelar ?? onBack) : undefined
+                }
                 disabled={guardando}
                 style={hitoSharedStyles.flexBtn}
               />
@@ -234,6 +259,12 @@ export function CorregirHitoScreen({
         onConfirm={() => void confirmarDesmarcar()}
         onCancel={() => setDialogoDesmarcarVisible(false)}
         testID="hito-desmarcar-dialog"
+      />
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
       />
     </KeyboardAvoidingView>
   );

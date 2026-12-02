@@ -18,6 +18,10 @@ import { AdsCard } from '../../components/AdsCard';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsNotice } from '../../components/AdsNotice';
 import { AdsProgressBar } from '../../components/AdsProgressBar';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -57,6 +61,21 @@ export function CrearPerfilCuidadorScreen({
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensajeGeneral, setMensajeGeneral] = useState<string | null>(null);
 
+  const hayCambiosSinGuardar =
+    nombreCompleto.trim() !== (initialValues?.nombreCompleto ?? '').trim() ||
+    parentesco !== (initialValues?.parentesco ?? '') ||
+    telefonoContacto.trim() !== (initialValues?.telefonoContacto ?? '').trim();
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+  });
+
   const manejarContinuar = () => {
     const validacion = perfilViewModel.validarPasoCuidador({
       nombreCompleto,
@@ -73,6 +92,7 @@ export function CrearPerfilCuidadorScreen({
 
     setErrores({});
     setMensajeGeneral(null);
+    allowNextExit();
     onContinuar(
       perfilViewModel.normalizarDraftCuidador({
         nombreCompleto,
@@ -90,7 +110,7 @@ export function CrearPerfilCuidadorScreen({
       <AdsHeader
         title="Nuevo perfil"
         subtitle="Paso 1 de 2 · Cuidador responsable"
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -172,7 +192,7 @@ export function CrearPerfilCuidadorScreen({
               title="Cancelar"
               variant="secondary"
               compact
-              onPress={onCancelar}
+              onPress={() => requestExit(onCancelar)}
               style={perfilSharedStyles.rowButton}
             />
           ) : null}
@@ -187,6 +207,12 @@ export function CrearPerfilCuidadorScreen({
           />
         </View>
       </ScrollView>
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
+      />
     </KeyboardAvoidingView>
   );
 }

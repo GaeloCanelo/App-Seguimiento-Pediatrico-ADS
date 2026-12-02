@@ -25,6 +25,10 @@ import { AdsDatePickerField } from '../../components/AdsDatePickerField';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsNotice } from '../../components/AdsNotice';
 import { AdsProgressBar } from '../../components/AdsProgressBar';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsRadius, AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -69,6 +73,24 @@ export function CrearPerfilInfanteScreen({
   const esPrimerRegistro = Boolean(cuidadorDraft);
   const cuidadorVisible = cuidadorDraft ?? cuidadorPrincipal;
 
+  const hayCambiosSinGuardar =
+    nombreCompleto.trim().length > 0 ||
+    fechaNacimiento.trim().length > 0 ||
+    sexo !== '' ||
+    alergias.trim().length > 0 ||
+    antecedentesMedicos.trim().length > 0;
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+    isSaving: guardando,
+  });
+
   const manejarGuardar = async () => {
     const validacion = perfilViewModel.validarPasoInfante({
       nombreCompleto,
@@ -104,6 +126,7 @@ export function CrearPerfilInfanteScreen({
           antecedentesMedicos,
         },
       });
+      allowNextExit();
       onGuardado?.(resumen);
     } catch (err) {
       setMensajeGeneral(
@@ -125,7 +148,7 @@ export function CrearPerfilInfanteScreen({
             ? 'Paso 2 de 2 · Expediente (0 a 5 años)'
             : 'Nuevo expediente · Mismo cuidador'
         }
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -249,7 +272,9 @@ export function CrearPerfilInfanteScreen({
             variant="secondary"
             compact
             disabled={guardando}
-            onPress={onCancelar ?? onBack}
+            onPress={
+              onCancelar || onBack ? () => requestExit(onCancelar ?? onBack) : undefined
+            }
             style={perfilSharedStyles.rowButton}
           />
 
@@ -264,6 +289,12 @@ export function CrearPerfilInfanteScreen({
           />
         </View>
       </ScrollView>
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
+      />
     </KeyboardAvoidingView>
   );
 }

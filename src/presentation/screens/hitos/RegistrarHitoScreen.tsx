@@ -15,6 +15,10 @@ import {
 import { HitoConRegistro } from '../../../domain/services/HitoService';
 import { hoyIso } from '../../../domain/services/ValidacionService';
 import { AdsButton, AdsCard, AdsHeader, AdsNotice } from '../../components';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsTypography } from '../../theme/tokens';
 import {
@@ -54,10 +58,27 @@ export function RegistrarHitoScreen({
       null
   );
   const [cargandoDetalle, setCargandoDetalle] = useState(!hito);
-  const [fechaConsecucion, setFechaConsecucion] = useState<string>(hoyIso());
+  const [fechaInicial] = useState<string>(() => hoyIso());
+  const [fechaConsecucion, setFechaConsecucion] = useState<string>(fechaInicial);
   const [observaciones, setObservaciones] = useState<string>('');
   const [errorFecha, setErrorFecha] = useState<string | null>(null);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+
+  const hayCambiosSinGuardar =
+    !cargandoDetalle &&
+    Boolean(hito) &&
+    (fechaConsecucion !== fechaInicial || observaciones.trim().length > 0);
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+    isSaving: guardando,
+  });
 
   useEffect(() => {
     if (hito && hito.idRegistroHito === idRegistroHito) {
@@ -109,6 +130,7 @@ export function RegistrarHitoScreen({
         fechaConsecucion,
         observaciones,
       });
+      allowNextExit();
       onGuardado?.(actualizado);
     } catch (err) {
       setErrorGeneral(
@@ -125,7 +147,7 @@ export function RegistrarHitoScreen({
       <AdsHeader
         title="Registrar hito"
         subtitle={infanteActivo ? `Seguimiento de ${infanteActivo.nombreCompleto}` : 'Hito EDI'}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -172,7 +194,9 @@ export function RegistrarHitoScreen({
                 title="Cancelar"
                 variant="secondary"
                 compact
-                onPress={onCancelar ?? onBack}
+                onPress={
+                  onCancelar || onBack ? () => requestExit(onCancelar ?? onBack) : undefined
+                }
                 disabled={guardando}
                 style={hitoSharedStyles.flexBtn}
               />
@@ -189,6 +213,12 @@ export function RegistrarHitoScreen({
           </>
         )}
       </ScrollView>
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
+      />
     </KeyboardAvoidingView>
   );
 }

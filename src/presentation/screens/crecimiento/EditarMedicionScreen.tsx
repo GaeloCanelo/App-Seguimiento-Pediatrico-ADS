@@ -19,6 +19,10 @@ import { AdsButton } from '../../components/AdsButton';
 import { AdsCard } from '../../components/AdsCard';
 import { AdsDialog } from '../../components/AdsDialog';
 import { AdsHeader } from '../../components/AdsHeader';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -103,6 +107,25 @@ export function EditarMedicionScreen({
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<boolean>(false);
   const [medicionDuplicada, setMedicionDuplicada] =
     useState<MedicionSomatometrica | null>(null);
+
+  const hayCambiosSinGuardar =
+    Boolean(medicionActual) &&
+    (fechaMedicion !== (medicionActual?.fechaMedicion ?? '') ||
+      pesoTexto.trim() !== (medicionActual ? String(medicionActual.pesoKg) : '') ||
+      tallaTexto.trim() !== (medicionActual ? String(medicionActual.tallaCm) : '') ||
+      perimetroTexto.trim() !==
+        (medicionActual ? String(medicionActual.perimetroCefalicoCm) : ''));
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+    isSaving: guardando,
+  });
 
   const evaluarAdvertencias = useCallback(
     (fecha: string, peso: string, talla: string, perimetro: string) => {
@@ -209,6 +232,7 @@ export function EditarMedicionScreen({
         perimetroTexto,
       });
 
+      allowNextExit();
       if (onGuardado) {
         onGuardado(resultado.medicion, resultado.advertencias);
       } else {
@@ -235,6 +259,7 @@ export function EditarMedicionScreen({
     setMensajeGeneral(null);
     try {
       await eliminarMedicion(medicionActual.idMedicion);
+      allowNextExit();
       if (onEliminado) {
         onEliminado();
       } else {
@@ -289,7 +314,7 @@ export function EditarMedicionScreen({
         subtitle={`${infanteActivo.nombreCompleto} · ${formatearFechaMedicion(
           medicionActual.fechaMedicion
         )}`}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -336,7 +361,9 @@ export function EditarMedicionScreen({
             variant="secondary"
             compact
             disabled={guardando}
-            onPress={onCancelar ?? onBack}
+            onPress={
+              onCancelar || onBack ? () => requestExit(onCancelar ?? onBack) : undefined
+            }
             style={styles.actionBtn}
           />
           <AdsButton
@@ -404,9 +431,16 @@ export function EditarMedicionScreen({
           const objetivo = medicionDuplicada;
           setMedicionDuplicada(null);
           if (objetivo && onIrAEditarOtra) {
+            allowNextExit();
             onIrAEditarOtra(objetivo);
           }
         }}
+      />
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
       />
     </KeyboardAvoidingView>
   );

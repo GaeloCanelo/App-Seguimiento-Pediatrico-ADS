@@ -19,6 +19,10 @@ import { AdsButton } from '../../components/AdsButton';
 import { AdsCard } from '../../components/AdsCard';
 import { AdsDialog } from '../../components/AdsDialog';
 import { AdsHeader } from '../../components/AdsHeader';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -53,9 +57,8 @@ export function NuevaMedicionScreen({
   } = useCrecimientoViewModel();
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [fechaMedicion, setFechaMedicion] = useState<string>(
-    fechaInicial || hoyIso()
-  );
+  const [fechaDefault] = useState<string>(() => fechaInicial || hoyIso());
+  const [fechaMedicion, setFechaMedicion] = useState<string>(fechaDefault);
   const [pesoTexto, setPesoTexto] = useState<string>('');
   const [tallaTexto, setTallaTexto] = useState<string>('');
   const [perimetroTexto, setPerimetroTexto] = useState<string>('');
@@ -64,6 +67,24 @@ export function NuevaMedicionScreen({
   const [mensajeGeneral, setMensajeGeneral] = useState<string | null>(null);
   const [medicionDuplicada, setMedicionDuplicada] =
     useState<MedicionSomatometrica | null>(null);
+
+  const hayCambiosSinGuardar =
+    Boolean(infanteActivo) &&
+    (fechaMedicion !== fechaDefault ||
+      pesoTexto.trim().length > 0 ||
+      tallaTexto.trim().length > 0 ||
+      perimetroTexto.trim().length > 0);
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+    isSaving: guardando,
+  });
 
   const evaluarAdvertencias = useCallback(
     (fecha: string, peso: string, talla: string, perimetro: string) => {
@@ -126,6 +147,7 @@ export function NuevaMedicionScreen({
         perimetroTexto,
       });
 
+      allowNextExit();
       if (onGuardado) {
         onGuardado(resultado.medicion, resultado.advertencias);
       } else {
@@ -171,7 +193,7 @@ export function NuevaMedicionScreen({
       <AdsHeader
         title="Nueva medición"
         subtitle={`Expediente de ${infanteActivo.nombreCompleto}`}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -218,7 +240,9 @@ export function NuevaMedicionScreen({
             variant="secondary"
             compact
             disabled={guardando}
-            onPress={onCancelar ?? onBack}
+            onPress={
+              onCancelar || onBack ? () => requestExit(onCancelar ?? onBack) : undefined
+            }
             style={styles.actionBtn}
           />
           <AdsButton
@@ -251,9 +275,16 @@ export function NuevaMedicionScreen({
           const objetivo = medicionDuplicada;
           setMedicionDuplicada(null);
           if (objetivo && onIrAEditarExistente) {
+            allowNextExit();
             onIrAEditarExistente(objetivo);
           }
         }}
+      />
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
       />
     </KeyboardAvoidingView>
   );

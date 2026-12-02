@@ -26,6 +26,10 @@ import { AdsDatePickerField } from '../../components/AdsDatePickerField';
 import { AdsDialog } from '../../components/AdsDialog';
 import { AdsHeader } from '../../components/AdsHeader';
 import { AdsNotice } from '../../components/AdsNotice';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsTypography } from '../../theme/tokens';
 import {
@@ -93,6 +97,28 @@ export function EditarPerfilScreen({
   );
 
   const [errores, setErrores] = useState<Record<string, string>>({});
+
+  const hayCambiosSinGuardar =
+    Boolean(objetivo) &&
+    (cuidadorNombre.trim() !== (objetivo?.cuidador.nombreCompleto ?? '').trim() ||
+      parentesco !== (objetivo?.cuidador.parentesco ?? '') ||
+      telefonoContacto.trim() !== (objetivo?.cuidador.telefonoContacto ?? '').trim() ||
+      infanteNombre.trim() !== (objetivo?.infante.nombreCompleto ?? '').trim() ||
+      fechaNacimiento !== (objetivo?.infante.fechaNacimiento ?? '') ||
+      sexo !== (objetivo?.infante.sexo ?? '') ||
+      alergias.trim() !== (objetivo?.infante.alergias ?? '').trim() ||
+      antecedentesMedicos.trim() !== (objetivo?.infante.antecedentesMedicos ?? '').trim());
+
+  const {
+    dialogVisible: dialogoVisible,
+    requestExit,
+    confirmDiscard,
+    cancelDiscard,
+    allowNextExit,
+  } = useUnsavedChangesGuard({
+    hasUnsavedChanges: hayCambiosSinGuardar,
+    isSaving: guardando,
+  });
   const [mensajeGeneral, setMensajeGeneral] = useState<string | null>(null);
   const [confirmandoEliminacion, setConfirmandoEliminacion] = useState(false);
   const [fechaTopeRegistros, setFechaTopeRegistros] = useState<FechaTopeRegistros | null>(null);
@@ -216,6 +242,7 @@ export function EditarPerfilScreen({
           antecedentesMedicos,
         },
       });
+      allowNextExit();
       onGuardado?.(actualizado);
     } catch (err) {
       setMensajeGeneral(
@@ -229,6 +256,7 @@ export function EditarPerfilScreen({
     setConfirmandoEliminacion(false);
     try {
       const siguiente = await eliminarPerfil(objetivo.infante.idInfante);
+      allowNextExit();
       onEliminado?.(siguiente);
     } catch (err) {
       setMensajeGeneral(
@@ -246,7 +274,7 @@ export function EditarPerfilScreen({
       <AdsHeader
         title="Editar perfil"
         subtitle={`Expediente de ${objetivo.infante.nombreCompleto}`}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -411,7 +439,9 @@ export function EditarPerfilScreen({
             variant="secondary"
             compact
             disabled={guardando}
-            onPress={onCancelar ?? onBack}
+            onPress={
+              onCancelar || onBack ? () => requestExit(onCancelar ?? onBack) : undefined
+            }
             style={perfilSharedStyles.rowButton}
           />
 
@@ -454,6 +484,12 @@ export function EditarPerfilScreen({
         cancelLabel="Conservar"
         onConfirm={ejecutarEliminacion}
         onCancel={() => setConfirmandoEliminacion(false)}
+      />
+
+      <UnsavedChangesDialog
+        visible={dialogoVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
       />
     </KeyboardAvoidingView>
   );
