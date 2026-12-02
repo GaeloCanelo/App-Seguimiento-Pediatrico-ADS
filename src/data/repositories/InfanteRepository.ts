@@ -222,7 +222,10 @@ export class InfanteRepository {
 
   public async eliminar(idInfante: number, db?: SQLite.SQLiteDatabase): Promise<void> {
     const ejecutar = async (conn: SQLite.SQLiteDatabase): Promise<void> => {
-      await conn.execAsync('PRAGMA foreign_keys = ON;');
+      // Borrado explícito de tablas hijas antes del infante: SQLite ignora PRAGMA foreign_keys dentro de transacciones.
+      await conn.runAsync('DELETE FROM REGISTRO_HITO WHERE idInfante = ?', [idInfante]);
+      await conn.runAsync('DELETE FROM REGISTRO_VACUNACION WHERE idInfante = ?', [idInfante]);
+      await conn.runAsync('DELETE FROM MEDICION_SOMATOMETRICA WHERE idInfante = ?', [idInfante]);
       const result = await conn.runAsync('DELETE FROM INFANTE WHERE idInfante = ?', [idInfante]);
       if (result.changes === 0) {
         throw new Error(`No se encontró el infante con id ${idInfante} para eliminar.`);

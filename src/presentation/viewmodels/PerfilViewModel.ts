@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react';
 import {
   DatosCuidadorEntrada,
   DatosInfanteEntrada,
+  FechaTopeRegistros,
   PerfilInfanteResumen,
   perfilService,
 } from '../../domain/services/PerfilService';
@@ -135,6 +136,7 @@ export interface UsePerfilViewModelResult {
     infante: DatosInfanteEntrada;
   }) => Promise<PerfilInfanteResumen>;
   eliminarPerfil: (idInfante: number) => Promise<PerfilInfanteResumen | null>;
+  obtenerFechaTopeEdicion: (idInfante: number) => Promise<FechaTopeRegistros | null>;
 }
 
 export function usePerfilViewModel(): UsePerfilViewModelResult {
@@ -211,6 +213,10 @@ export function usePerfilViewModel(): UsePerfilViewModelResult {
     [ctx]
   );
 
+  const obtenerFechaTopeEdicion = useCallback(async (idInfante: number) => {
+    return perfilService.obtenerFechaTopePorRegistros(idInfante);
+  }, []);
+
   return {
     resumenActivo: ctx.resumenActivo,
     infanteActivo: ctx.infanteActivo,
@@ -225,5 +231,6 @@ export function usePerfilViewModel(): UsePerfilViewModelResult {
     guardarNuevoPerfil,
     actualizarPerfil,
     eliminarPerfil,
+    obtenerFechaTopeEdicion,
   };
 }

@@ -4,7 +4,7 @@
  */
 
 import * as SQLite from 'expo-sqlite';
-import { SCHEMA_SQL } from './schema';
+import { LIMPIAR_HUERFANOS_SQL, SCHEMA_SQL } from './schema';
 
 export interface IDatabaseManager {
   abrir(): Promise<SQLite.SQLiteDatabase>;
@@ -40,6 +40,7 @@ export class DatabaseManager implements IDatabaseManager {
       try {
         const conexion = await SQLite.openDatabaseAsync(DB_NAME);
         await conexion.execAsync(SCHEMA_SQL);
+        await conexion.execAsync(LIMPIAR_HUERFANOS_SQL);
         this.db = conexion;
         return conexion;
       } finally {

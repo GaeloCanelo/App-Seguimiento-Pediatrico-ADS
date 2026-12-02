@@ -11,7 +11,10 @@ import {
   View,
 } from 'react-native';
 import { Parentesco, SexoInfante } from '../../../domain/models/types';
-import { PerfilInfanteResumen } from '../../../domain/services/PerfilService';
+import {
+  FechaTopeRegistros,
+  PerfilInfanteResumen,
+} from '../../../domain/services/PerfilService';
 import {
   fechaHaceCincoAniosIso,
   hoyIso,
@@ -26,6 +29,7 @@ import { AdsNotice } from '../../components/AdsNotice';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsTypography } from '../../theme/tokens';
 import {
+  formatearFechaLegible,
   OPCIONES_PARENTESCO,
   OPCIONES_SEXO,
   perfilViewModel,
@@ -54,8 +58,14 @@ export function EditarPerfilScreen({
 }: EditarPerfilScreenProps) {
   const { colors } = useAdsTheme();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const { perfiles, resumenActivo, guardando, actualizarPerfil, eliminarPerfil } =
-    usePerfilViewModel();
+  const {
+    perfiles,
+    resumenActivo,
+    guardando,
+    actualizarPerfil,
+    eliminarPerfil,
+    obtenerFechaTopeEdicion,
+  } = usePerfilViewModel();
 
   const objetivo =
     (idInfante !== undefined
@@ -85,9 +95,11 @@ export function EditarPerfilScreen({
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensajeGeneral, setMensajeGeneral] = useState<string | null>(null);
   const [confirmandoEliminacion, setConfirmandoEliminacion] = useState(false);
+  const [fechaTopeRegistros, setFechaTopeRegistros] = useState<FechaTopeRegistros | null>(null);
 
   useEffect(() => {
     if (!objetivo) {
+      setFechaTopeRegistros(null);
       return;
     }
     setCuidadorNombre(objetivo.cuidador.nombreCompleto);
@@ -98,7 +110,24 @@ export function EditarPerfilScreen({
     setSexo(objetivo.infante.sexo);
     setAlergias(objetivo.infante.alergias ?? '');
     setAntecedentesMedicos(objetivo.infante.antecedentesMedicos ?? '');
-  }, [objetivo?.infante.idInfante]);
+
+    let activo = true;
+    obtenerFechaTopeEdicion(objetivo.infante.idInfante)
+      .then((tope) => {
+        if (activo) {
+          setFechaTopeRegistros(tope);
+        }
+      })
+      .catch(() => {
+        if (activo) {
+          setFechaTopeRegistros(null);
+        }
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [objetivo?.infante.idInfante, obtenerFechaTopeEdicion]);
 
   if (!objetivo) {
     return (
@@ -144,6 +173,11 @@ export function EditarPerfilScreen({
     }
     if (valInfante.errores.fechaNacimiento) {
       erroresCombinados.fechaNacimiento = valInfante.errores.fechaNacimiento;
+    } else if (
+      fechaTopeRegistros &&
+      fechaNacimiento.trim() > fechaTopeRegistros.fechaLimite
+    ) {
+      erroresCombinados.fechaNacimiento = `La fecha de nacimiento no puede ser posterior a ${fechaTopeRegistros.detalle} (${fechaTopeRegistros.fechaLimite}).`;
     }
     if (valInfante.errores.sexo) {
       erroresCombinados.sexo = valInfante.errores.sexo;
@@ -310,8 +344,18 @@ export function EditarPerfilScreen({
             placeholder="Seleccionar fecha"
             required
             minDate={fechaHaceCincoAniosIso()}
-            maxDate={hoyIso()}
-            helperText="Rango permitido: de 0 a 5 años cumplidos."
+            maxDate={
+              fechaTopeRegistros && fechaTopeRegistros.fechaLimite < hoyIso()
+                ? fechaTopeRegistros.fechaLimite
+                : hoyIso()
+            }
+            helperText={
+              fechaTopeRegistros
+                ? `Rango permitido: 0 a 5 años (máximo ${formatearFechaLegible(
+                    fechaTopeRegistros.fechaLimite
+                  )} por ${fechaTopeRegistros.detalle}).`
+                : 'Rango permitido: de 0 a 5 años cumplidos.'
+            }
             error={errores.fechaNacimiento || undefined}
             testID="editar-infante-fecha-picker"
           />

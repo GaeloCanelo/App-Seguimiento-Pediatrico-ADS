@@ -90,8 +90,38 @@ export class InMemorySqliteDatabase {
     this.failNextInsertOnTable = null;
   }
 
-  public async execAsync(_sql: string): Promise<void> {
-    // DDL y PRAGMA son manejados por la estructura en memoria
+  public async execAsync(sql: string): Promise<void> {
+    if (sql.includes('NOT IN (SELECT idInfante FROM INFANTE)')) {
+      const infanteIds = new Set(this.state.INFANTE.map((i) => i.idInfante));
+      this.state.REGISTRO_HITO = this.state.REGISTRO_HITO.filter((r) =>
+        infanteIds.has(r.idInfante)
+      );
+      this.state.REGISTRO_VACUNACION = this.state.REGISTRO_VACUNACION.filter((r) =>
+        infanteIds.has(r.idInfante)
+      );
+      this.state.MEDICION_SOMATOMETRICA = this.state.MEDICION_SOMATOMETRICA.filter((m) =>
+        infanteIds.has(m.idInfante)
+      );
+    }
+    if (sql.includes('NOT IN (SELECT idCuidador FROM CUIDADOR)')) {
+      const cuidadorIds = new Set(this.state.CUIDADOR.map((c) => c.idCuidador));
+      const borrados = this.state.INFANTE.filter((i) => !cuidadorIds.has(i.idCuidador)).map(
+        (i) => i.idInfante
+      );
+      this.state.INFANTE = this.state.INFANTE.filter((i) => cuidadorIds.has(i.idCuidador));
+      if (borrados.length > 0) {
+        const setBorrados = new Set(borrados);
+        this.state.MEDICION_SOMATOMETRICA = this.state.MEDICION_SOMATOMETRICA.filter(
+          (m) => !setBorrados.has(m.idInfante)
+        );
+        this.state.REGISTRO_VACUNACION = this.state.REGISTRO_VACUNACION.filter(
+          (r) => !setBorrados.has(r.idInfante)
+        );
+        this.state.REGISTRO_HITO = this.state.REGISTRO_HITO.filter(
+          (r) => !setBorrados.has(r.idInfante)
+        );
+      }
+    }
   }
 
   public async closeAsync(): Promise<void> {}
@@ -749,6 +779,75 @@ export class InMemorySqliteDatabase {
       return { lastInsertRowId: 0, changes: n };
     }
 
+    if (q === 'DELETE FROM REGISTRO_HITO WHERE idInfante = ?') {
+      const [idInfante] = params as [number];
+      const prev = this.state.REGISTRO_HITO.length;
+      this.state.REGISTRO_HITO = this.state.REGISTRO_HITO.filter((r) => r.idInfante !== idInfante);
+      return { lastInsertRowId: 0, changes: prev - this.state.REGISTRO_HITO.length };
+    }
+    if (q === 'DELETE FROM REGISTRO_VACUNACION WHERE idInfante = ?') {
+      const [idInfante] = params as [number];
+      const prev = this.state.REGISTRO_VACUNACION.length;
+      this.state.REGISTRO_VACUNACION = this.state.REGISTRO_VACUNACION.filter(
+        (r) => r.idInfante !== idInfante
+      );
+      return { lastInsertRowId: 0, changes: prev - this.state.REGISTRO_VACUNACION.length };
+    }
+    if (q === 'DELETE FROM MEDICION_SOMATOMETRICA WHERE idInfante = ?') {
+      const [idInfante] = params as [number];
+      const prev = this.state.MEDICION_SOMATOMETRICA.length;
+      this.state.MEDICION_SOMATOMETRICA = this.state.MEDICION_SOMATOMETRICA.filter(
+        (m) => m.idInfante !== idInfante
+      );
+      return { lastInsertRowId: 0, changes: prev - this.state.MEDICION_SOMATOMETRICA.length };
+    }
+    if (
+      q ===
+      'DELETE FROM REGISTRO_HITO WHERE idInfante IN (SELECT idInfante FROM INFANTE WHERE idCuidador = ?)'
+    ) {
+      const [idCuidador] = params as [number];
+      const infs = new Set(
+        this.state.INFANTE.filter((i) => i.idCuidador === idCuidador).map((i) => i.idInfante)
+      );
+      const prev = this.state.REGISTRO_HITO.length;
+      this.state.REGISTRO_HITO = this.state.REGISTRO_HITO.filter((r) => !infs.has(r.idInfante));
+      return { lastInsertRowId: 0, changes: prev - this.state.REGISTRO_HITO.length };
+    }
+    if (
+      q ===
+      'DELETE FROM REGISTRO_VACUNACION WHERE idInfante IN (SELECT idInfante FROM INFANTE WHERE idCuidador = ?)'
+    ) {
+      const [idCuidador] = params as [number];
+      const infs = new Set(
+        this.state.INFANTE.filter((i) => i.idCuidador === idCuidador).map((i) => i.idInfante)
+      );
+      const prev = this.state.REGISTRO_VACUNACION.length;
+      this.state.REGISTRO_VACUNACION = this.state.REGISTRO_VACUNACION.filter(
+        (r) => !infs.has(r.idInfante)
+      );
+      return { lastInsertRowId: 0, changes: prev - this.state.REGISTRO_VACUNACION.length };
+    }
+    if (
+      q ===
+      'DELETE FROM MEDICION_SOMATOMETRICA WHERE idInfante IN (SELECT idInfante FROM INFANTE WHERE idCuidador = ?)'
+    ) {
+      const [idCuidador] = params as [number];
+      const infs = new Set(
+        this.state.INFANTE.filter((i) => i.idCuidador === idCuidador).map((i) => i.idInfante)
+      );
+      const prev = this.state.MEDICION_SOMATOMETRICA.length;
+      this.state.MEDICION_SOMATOMETRICA = this.state.MEDICION_SOMATOMETRICA.filter(
+        (m) => !infs.has(m.idInfante)
+      );
+      return { lastInsertRowId: 0, changes: prev - this.state.MEDICION_SOMATOMETRICA.length };
+    }
+    if (q === 'DELETE FROM INFANTE WHERE idCuidador = ?') {
+      const [idCuidador] = params as [number];
+      const prev = this.state.INFANTE.length;
+      this.state.INFANTE = this.state.INFANTE.filter((i) => i.idCuidador !== idCuidador);
+      return { lastInsertRowId: 0, changes: prev - this.state.INFANTE.length };
+    }
+
     if (q === 'DELETE FROM CUIDADOR WHERE idCuidador = ?') {
       const [idCuidador] = params as [number];
       const prev = this.state.CUIDADOR.length;
@@ -907,6 +1006,12 @@ export class InMemorySqliteDatabase {
         .sort((a, b) => b.activo - a.activo || a.idInfante - b.idInfante)
         .map((i) => ({ ...i })) as T[];
     }
+    if (q.includes('FROM INFANTE WHERE idCuidador IN (SELECT idCuidador FROM CUIDADOR) ORDER BY idInfante ASC')) {
+      const cuidadores = new Set(this.state.CUIDADOR.map((c) => c.idCuidador));
+      return this.state.INFANTE.filter((i) => cuidadores.has(i.idCuidador))
+        .sort((a, b) => a.idInfante - b.idInfante)
+        .map((i) => ({ ...i })) as T[];
+    }
     if (q.includes('FROM INFANTE ORDER BY idInfante ASC')) {
       return [...this.state.INFANTE]
         .sort((a, b) => a.idInfante - b.idInfante)
@@ -960,6 +1065,46 @@ export class InMemorySqliteDatabase {
         .sort((a, b) => a.fechaMedicion.localeCompare(b.fechaMedicion) || a.idMedicion - b.idMedicion)
         .map((m) => ({ ...m })) as T[];
     }
+    if (q === 'SELECT MIN(fechaMedicion) AS minFecha FROM MEDICION_SOMATOMETRICA WHERE idInfante = ?') {
+      const [idInfante] = params as [number];
+      const fechas = this.state.MEDICION_SOMATOMETRICA.filter(
+        (m) => m.idInfante === idInfante
+      ).map((m) => m.fechaMedicion);
+      fechas.sort();
+      return [{ minFecha: fechas[0] ?? null }] as T[];
+    }
+    if (
+      q ===
+      "SELECT MIN(fechaAplicacion) AS minFecha FROM REGISTRO_VACUNACION WHERE idInfante = ? AND estado = 'Aplicada' AND fechaAplicacion IS NOT NULL"
+    ) {
+      const [idInfante] = params as [number];
+      const fechas = this.state.REGISTRO_VACUNACION.filter(
+        (r) => r.idInfante === idInfante && r.estado === 'Aplicada' && r.fechaAplicacion
+      ).map((r) => r.fechaAplicacion as string);
+      fechas.sort();
+      return [{ minFecha: fechas[0] ?? null }] as T[];
+    }
+    if (
+      q ===
+      "SELECT MIN(fechaConsecucion) AS minFecha FROM REGISTRO_HITO WHERE idInfante = ? AND estado = 'Alcanzado' AND fechaConsecucion IS NOT NULL"
+    ) {
+      const [idInfante] = params as [number];
+      const fechas = this.state.REGISTRO_HITO.filter(
+        (r) => r.idInfante === idInfante && r.estado === 'Alcanzado' && r.fechaConsecucion
+      ).map((r) => r.fechaConsecucion as string);
+      fechas.sort();
+      return [{ minFecha: fechas[0] ?? null }] as T[];
+    }
+    if (
+      q.includes(
+        'FROM MEDICION_SOMATOMETRICA WHERE idInfante IN (SELECT idInfante FROM INFANTE) ORDER BY idMedicion ASC'
+      )
+    ) {
+      const infs = new Set(this.state.INFANTE.map((i) => i.idInfante));
+      return this.state.MEDICION_SOMATOMETRICA.filter((m) => infs.has(m.idInfante))
+        .sort((a, b) => a.idMedicion - b.idMedicion)
+        .map((m) => ({ ...m })) as T[];
+    }
     if (q.includes('FROM MEDICION_SOMATOMETRICA ORDER BY idMedicion ASC')) {
       return [...this.state.MEDICION_SOMATOMETRICA]
         .sort((a, b) => a.idMedicion - b.idMedicion)
@@ -977,6 +1122,16 @@ export class InMemorySqliteDatabase {
       return this.state.REGISTRO_VACUNACION.filter(
         (r) => r.idRegistroVacuna === idRegistroVacuna
       ).map((r) => ({ estado: r.estado })) as T[];
+    }
+    if (
+      q.includes(
+        'FROM REGISTRO_VACUNACION WHERE idInfante IN (SELECT idInfante FROM INFANTE) ORDER BY idRegistroVacuna ASC'
+      )
+    ) {
+      const infs = new Set(this.state.INFANTE.map((i) => i.idInfante));
+      return this.state.REGISTRO_VACUNACION.filter((r) => infs.has(r.idInfante))
+        .sort((a, b) => a.idRegistroVacuna - b.idRegistroVacuna)
+        .map((r) => ({ ...r })) as T[];
     }
     if (q.includes('FROM REGISTRO_VACUNACION ORDER BY idRegistroVacuna ASC')) {
       return [...this.state.REGISTRO_VACUNACION]
@@ -1048,6 +1203,16 @@ export class InMemorySqliteDatabase {
       return this.state.REGISTRO_HITO.filter((r) => r.idRegistroHito === idRegistroHito).map(
         (r) => ({ estado: r.estado })
       ) as T[];
+    }
+    if (
+      q.includes(
+        'FROM REGISTRO_HITO WHERE idInfante IN (SELECT idInfante FROM INFANTE) ORDER BY idRegistroHito ASC'
+      )
+    ) {
+      const infs = new Set(this.state.INFANTE.map((i) => i.idInfante));
+      return this.state.REGISTRO_HITO.filter((r) => infs.has(r.idInfante))
+        .sort((a, b) => a.idRegistroHito - b.idRegistroHito)
+        .map((r) => ({ ...r })) as T[];
     }
     if (q.includes('FROM REGISTRO_HITO ORDER BY idRegistroHito ASC')) {
       return [...this.state.REGISTRO_HITO]

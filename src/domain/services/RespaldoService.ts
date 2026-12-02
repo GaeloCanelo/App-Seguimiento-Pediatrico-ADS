@@ -410,22 +410,22 @@ export class RespaldoService {
         'SELECT idCuidador, nombreCompleto, parentesco, telefonoContacto FROM CUIDADOR ORDER BY idCuidador ASC'
       ),
       db.getAllAsync<InfanteRespaldoRow>(
-        'SELECT idInfante, idCuidador, nombreCompleto, fechaNacimiento, sexo, alergias, antecedentesMedicos, activo FROM INFANTE ORDER BY idInfante ASC'
+        'SELECT idInfante, idCuidador, nombreCompleto, fechaNacimiento, sexo, alergias, antecedentesMedicos, activo FROM INFANTE WHERE idCuidador IN (SELECT idCuidador FROM CUIDADOR) ORDER BY idInfante ASC'
       ),
       db.getAllAsync<MedicionSomatometrica>(
-        'SELECT idMedicion, idInfante, fechaMedicion, pesoKg, tallaCm, perimetroCefalicoCm FROM MEDICION_SOMATOMETRICA ORDER BY idMedicion ASC'
+        'SELECT idMedicion, idInfante, fechaMedicion, pesoKg, tallaCm, perimetroCefalicoCm FROM MEDICION_SOMATOMETRICA WHERE idInfante IN (SELECT idInfante FROM INFANTE) ORDER BY idMedicion ASC'
       ),
       db.getAllAsync<Vacuna>(
         'SELECT idVacuna, nombreVacuna, numeroDosis, edadRecomendadaMeses, etapaEtiqueta, descripcion FROM VACUNA ORDER BY idVacuna ASC'
       ),
       db.getAllAsync<RegistroVacunacion>(
-        'SELECT idRegistroVacuna, idInfante, idVacuna, fechaAplicacion, estado, lote, lugarAplicacion, observaciones FROM REGISTRO_VACUNACION ORDER BY idRegistroVacuna ASC'
+        'SELECT idRegistroVacuna, idInfante, idVacuna, fechaAplicacion, estado, lote, lugarAplicacion, observaciones FROM REGISTRO_VACUNACION WHERE idInfante IN (SELECT idInfante FROM INFANTE) ORDER BY idRegistroVacuna ASC'
       ),
       db.getAllAsync<HitoDesarrollo>(
         'SELECT idHito, categoria, rangoEdadEtapa, descripcionHabilidad FROM HITO_DESARROLLO ORDER BY idHito ASC'
       ),
       db.getAllAsync<RegistroHito>(
-        'SELECT idRegistroHito, idInfante, idHito, estado, fechaConsecucion, observaciones FROM REGISTRO_HITO ORDER BY idRegistroHito ASC'
+        'SELECT idRegistroHito, idInfante, idHito, estado, fechaConsecucion, observaciones FROM REGISTRO_HITO WHERE idInfante IN (SELECT idInfante FROM INFANTE) ORDER BY idRegistroHito ASC'
       ),
     ]);
 

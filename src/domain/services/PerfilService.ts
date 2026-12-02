@@ -49,6 +49,11 @@ export interface AvanceModulo {
   porcentaje: number;
 }
 
+export interface FechaTopeRegistros {
+  fechaLimite: string;
+  detalle: string;
+}
+
 export interface PerfilInfanteResumen {
   infante: Infante;
   cuidador: Cuidador;
@@ -284,6 +289,44 @@ export class PerfilService {
     return this.obtenerResumenActivo();
   }
 
+  public async obtenerFechaTopePorRegistros(
+    idInfante: number,
+    db?: SQLite.SQLiteDatabase
+  ): Promise<FechaTopeRegistros | null> {
+    const conn = db ?? (await DatabaseManager.obtenerInstancia().abrir());
+    const [medRow, vacRow, hitoRow] = await Promise.all([
+      conn.getFirstAsync<{ minFecha: string | null }>(
+        'SELECT MIN(fechaMedicion) AS minFecha FROM MEDICION_SOMATOMETRICA WHERE idInfante = ?',
+        [idInfante]
+      ),
+      conn.getFirstAsync<{ minFecha: string | null }>(
+        "SELECT MIN(fechaAplicacion) AS minFecha FROM REGISTRO_VACUNACION WHERE idInfante = ? AND estado = 'Aplicada' AND fechaAplicacion IS NOT NULL",
+        [idInfante]
+      ),
+      conn.getFirstAsync<{ minFecha: string | null }>(
+        "SELECT MIN(fechaConsecucion) AS minFecha FROM REGISTRO_HITO WHERE idInfante = ? AND estado = 'Alcanzado' AND fechaConsecucion IS NOT NULL",
+        [idInfante]
+      ),
+    ]);
+
+    const candidatos: FechaTopeRegistros[] = [];
+    if (medRow?.minFecha) {
+      candidatos.push({ fechaLimite: medRow.minFecha, detalle: 'una medición registrada' });
+    }
+    if (vacRow?.minFecha) {
+      candidatos.push({ fechaLimite: vacRow.minFecha, detalle: 'una vacuna aplicada' });
+    }
+    if (hitoRow?.minFecha) {
+      candidatos.push({ fechaLimite: hitoRow.minFecha, detalle: 'un hito alcanzado' });
+    }
+    if (candidatos.length === 0) {
+      return null;
+    }
+
+    candidatos.sort((a, b) => a.fechaLimite.localeCompare(b.fechaLimite));
+    return candidatos[0];
+  }
+
   public async editarPerfil(params: {
     idInfante: number;
     infante: ActualizarInfanteInput;
@@ -318,6 +361,14 @@ export class PerfilService {
       const existente = await this.infantes.obtenerPorId(params.idInfante, db);
       if (!existente) {
         throw new Error(`No se encontró el perfil del infante con id ${params.idInfante}.`);
+      }
+
+      const fechaTope = await this.obtenerFechaTopePorRegistros(params.idInfante, db);
+      const nuevaFechaNac = params.infante.fechaNacimiento.trim();
+      if (fechaTope && nuevaFechaNac > fechaTope.fechaLimite) {
+        throw new Error(
+          `La fecha de nacimiento no puede ser posterior a ${fechaTope.detalle} (${fechaTope.fechaLimite}).`
+        );
       }
 
       await this.infantes.actualizar(params.idInfante, params.infante, db);

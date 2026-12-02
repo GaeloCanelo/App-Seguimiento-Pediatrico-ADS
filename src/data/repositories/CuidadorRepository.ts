@@ -140,6 +140,19 @@ export class CuidadorRepository {
 
   public async eliminar(idCuidador: number, db?: SQLite.SQLiteDatabase): Promise<void> {
     const ejecutar = async (conn: SQLite.SQLiteDatabase): Promise<void> => {
+      await conn.runAsync(
+        'DELETE FROM REGISTRO_HITO WHERE idInfante IN (SELECT idInfante FROM INFANTE WHERE idCuidador = ?)',
+        [idCuidador]
+      );
+      await conn.runAsync(
+        'DELETE FROM REGISTRO_VACUNACION WHERE idInfante IN (SELECT idInfante FROM INFANTE WHERE idCuidador = ?)',
+        [idCuidador]
+      );
+      await conn.runAsync(
+        'DELETE FROM MEDICION_SOMATOMETRICA WHERE idInfante IN (SELECT idInfante FROM INFANTE WHERE idCuidador = ?)',
+        [idCuidador]
+      );
+      await conn.runAsync('DELETE FROM INFANTE WHERE idCuidador = ?', [idCuidador]);
       await conn.runAsync('DELETE FROM CUIDADOR WHERE idCuidador = ?', [idCuidador]);
     };
 
