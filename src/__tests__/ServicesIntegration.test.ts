@@ -138,6 +138,7 @@ jest.mock('expo-file-system', () => {
   };
 });
 
+import * as Notifications from 'expo-notifications';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as SQLite from 'expo-sqlite';
@@ -154,6 +155,10 @@ import { MedicionDuplicadaError, crecimientoService } from '../domain/services/C
 import { hitoService, sugerirEtapaEdiPorEdad } from '../domain/services/HitoService';
 import { perfilService } from '../domain/services/PerfilService';
 import {
+  obtenerProximaVacunaAccionable,
+  recordatorioVacunaService,
+} from '../domain/services/RecordatorioVacunaService';
+import {
   LEYENDA_DESLINDE_MEDICO,
   ReporteService,
   reporteService,
@@ -163,7 +168,10 @@ import {
   TABLAS_RESPALDO,
   respaldoService,
 } from '../domain/services/RespaldoService';
-import { vacunacionService } from '../domain/services/VacunacionService';
+import {
+  evaluarRestriccionesOrdenDosis,
+  vacunacionService,
+} from '../domain/services/VacunacionService';
 import { hoyIso, LIMITES_TEXTO } from '../domain/services/ValidacionService';
 import { VacunacionViewModel } from '../presentation/viewmodels/VacunacionViewModel';
 
@@ -1487,5 +1495,154 @@ describe('Integración de Servicios de Dominio (Perfiles, Crecimiento, Vacunas, 
     });
     expect(restaurado.resumen.infantes).toBe(1);
     expect(restaurado.resumen.mediciones).toBe(1);
+  });
+
+  it('VacunacionService: exige orden estricto de dosis, coherencia cronológica y bloquea revertir dosis previa', async () => {
+    const fechaNac = fechaHaceMeses(18);
+    const perfil = await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Sofía Méndez', parentesco: 'Madre', telefonoContacto: '5511223344' },
+      {
+        nombreCompleto: 'Mateo Méndez',
+        fechaNacimiento: fechaNac,
+        sexo: 'Masculino',
+        alergias: null,
+        antecedentesMedicos: null,
+      }
+    );
+
+    const esquemaInicial = await vacunacionService.listarEsquema(perfil.infante.idInfante);
+    const hexavalentes = esquemaInicial
+      .filter((v) => v.nombreVacuna === 'Hexavalente acelular')
+      .sort((a, b) => a.numeroDosis - b.numeroDosis);
+    expect(hexavalentes.length).toBeGreaterThanOrEqual(2);
+
+    const dosis1 = hexavalentes[0];
+    const dosis2 = hexavalentes[1];
+
+    // Dosis 2 bloqueada mientras Dosis 1 siga Pendiente
+    const restriccionesIniciales = evaluarRestriccionesOrdenDosis(dosis2, esquemaInicial);
+    expect(restriccionesIniciales.bloqueadoPorDosisPreviaPendiente).toBe(true);
+    expect(restriccionesIniciales.dosisPreviaPendienteNumero).toBe(1);
+
+    await expect(
+      vacunacionService.registrarAplicacion({
+        idRegistroVacuna: dosis2.idRegistroVacuna,
+        fechaAplicacion: fechaHaceMeses(10),
+        fechaNacimientoInfante: fechaNac,
+      })
+    ).rejects.toThrow('Primero debes registrar la dosis 1');
+
+    // Registrar Dosis 1 en fechaD1
+    const fechaD1 = fechaHaceMeses(14);
+    await vacunacionService.registrarAplicacion({
+      idRegistroVacuna: dosis1.idRegistroVacuna,
+      fechaAplicacion: fechaD1,
+      fechaNacimientoInfante: fechaNac,
+    });
+
+    // No permite registrar Dosis 2 antes de Dosis 1
+    await expect(
+      vacunacionService.registrarAplicacion({
+        idRegistroVacuna: dosis2.idRegistroVacuna,
+        fechaAplicacion: fechaHaceMeses(16),
+        fechaNacimientoInfante: fechaNac,
+      })
+    ).rejects.toThrow(`no puede ser anterior a la dosis 1 (${fechaD1})`);
+
+    // Registrar Dosis 2 en fecha válida posterior
+    const fechaD2 = fechaHaceMeses(10);
+    await vacunacionService.registrarAplicacion({
+      idRegistroVacuna: dosis2.idRegistroVacuna,
+      fechaAplicacion: fechaD2,
+      fechaNacimientoInfante: fechaNac,
+    });
+
+    // No permite corregir Dosis 1 a fecha posterior a Dosis 2
+    await expect(
+      vacunacionService.corregirAplicacion({
+        idRegistroVacuna: dosis1.idRegistroVacuna,
+        fechaAplicacion: fechaHaceMeses(6),
+        fechaNacimientoInfante: fechaNac,
+      })
+    ).rejects.toThrow(`no puede ser posterior a la dosis 2 (${fechaD2})`);
+
+    // No permite revertir Dosis 1 mientras Dosis 2 siga Aplicada
+    await expect(vacunacionService.eliminarAplicacion(dosis1.idRegistroVacuna)).rejects.toThrow(
+      'mientras la dosis 2 siga marcada como Aplicada'
+    );
+
+    // Al revertir Dosis 2 primero, sí permite revertir Dosis 1
+    await vacunacionService.eliminarAplicacion(dosis2.idRegistroVacuna);
+    const revertidaD1 = await vacunacionService.eliminarAplicacion(dosis1.idRegistroVacuna);
+    expect(revertidaD1.estado).toBe('Pendiente');
+  });
+
+  it('RecordatorioVacunaService: selecciona próxima vacuna accionable y programa/reprograma/cancela notificaciones locales', async () => {
+    const fechaNac = fechaHaceMeses(1);
+    const perfil = await perfilService.crearPrimerPerfil(
+      { nombreCompleto: 'Carlos Ruiz', parentesco: 'Padre', telefonoContacto: '5544332211' },
+      {
+        nombreCompleto: 'Camila Ruiz',
+        fechaNacimiento: fechaNac,
+        sexo: 'Femenino',
+        alergias: null,
+        antecedentesMedicos: null,
+      }
+    );
+
+    const esquema = await vacunacionService.listarEsquema(perfil.infante.idInfante);
+    const proxima = obtenerProximaVacunaAccionable(perfil.infante, esquema);
+    expect(proxima).not.toBeNull();
+    expect(proxima?.vacuna.numeroDosis).toBe(1);
+
+    const activado = await recordatorioVacunaService.activarRecordatorio(
+      perfil.infante,
+      esquema,
+      3
+    );
+    expect(activado.habilitado).toBe(true);
+    expect(activado.diasAntes).toBe(3);
+    expect(activado.notificationId).toBeTruthy();
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled(); // getPermissionsAsync ya es granted
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+
+    // Cambiar anticipación reprograma cancelando la notificación previa
+    const reprogramado = await recordatorioVacunaService.activarRecordatorio(
+      perfil.infante,
+      esquema,
+      7
+    );
+    expect(reprogramado.diasAntes).toBe(7);
+    expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(
+      activado.notificationId
+    );
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+
+    // Al aplicar la vacuna recomendada, sincronizarSiActivo apunta a la siguiente pendiente
+    await vacunacionService.registrarAplicacion({
+      idRegistroVacuna: proxima!.vacuna.idRegistroVacuna,
+      fechaAplicacion: hoyIso(),
+      fechaNacimientoInfante: fechaNac,
+    });
+    const esquemaActualizado = await vacunacionService.listarEsquema(perfil.infante.idInfante);
+    const sincronizado = await recordatorioVacunaService.sincronizarSiActivo(
+      perfil.infante,
+      esquemaActualizado
+    );
+    expect(sincronizado.proximaVacuna?.vacuna.idRegistroVacuna).not.toBe(
+      proxima!.vacuna.idRegistroVacuna
+    );
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(3);
+
+    // Desactivar cancela y limpia el estado persistido
+    const desactivado = await recordatorioVacunaService.desactivarRecordatorio(
+      perfil.infante,
+      esquemaActualizado
+    );
+    expect(desactivado.habilitado).toBe(false);
+    expect(desactivado.notificationId).toBeNull();
+    expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(
+      sincronizado.notificationId
+    );
   });
 });
