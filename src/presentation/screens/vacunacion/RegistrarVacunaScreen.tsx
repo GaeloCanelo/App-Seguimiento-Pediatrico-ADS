@@ -15,6 +15,10 @@ import {
 import { VacunaConRegistro } from '../../../domain/services/VacunacionService';
 import { hoyIso } from '../../../domain/services/ValidacionService';
 import { AdsButton, AdsCard, AdsDialog, AdsHeader, AdsNotice } from '../../components';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsTypography } from '../../theme/tokens';
 import {
@@ -53,13 +57,31 @@ export function RegistrarVacunaScreen({
       null
   );
   const [cargandoDetalle, setCargandoDetalle] = useState(!vacuna);
-  const [fechaAplicacion, setFechaAplicacion] = useState<string>(hoyIso());
+  const [fechaInicialDefault] = useState<string>(() => hoyIso());
+  const [fechaAplicacion, setFechaAplicacion] = useState<string>(fechaInicialDefault);
   const [lote, setLote] = useState<string>('');
   const [lugarAplicacion, setLugarAplicacion] = useState<string>('');
   const [observaciones, setObservaciones] = useState<string>('');
   const [errorFecha, setErrorFecha] = useState<string | null>(null);
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [dialogoEdadTempranaVisible, setDialogoEdadTempranaVisible] = useState<boolean>(false);
+
+  const restricciones = vacuna
+    ? vacunacionViewModel.obtenerRestriccionesOrdenDosis(vacuna, esquemaCompleto)
+    : null;
+
+  const hayCambiosSinGuardar =
+    Boolean(vacuna && vacuna.estado !== 'Aplicada' && !restricciones?.bloqueadoPorDosisPreviaPendiente) &&
+    (fechaAplicacion !== fechaInicialDefault ||
+      lote.trim().length > 0 ||
+      lugarAplicacion.trim().length > 0 ||
+      observaciones.trim().length > 0);
+
+  const { dialogVisible, requestExit, confirmDiscard, cancelDiscard, allowNextExit } =
+    useUnsavedChangesGuard({
+      hasUnsavedChanges: hayCambiosSinGuardar,
+      isSaving: guardando,
+    });
 
   const advertenciaEdad = vacuna
     ? vacunacionViewModel.evaluarAdvertenciaEdadRecomendada({
@@ -107,6 +129,7 @@ export function RegistrarVacunaScreen({
         lugarAplicacion,
         observaciones,
       });
+      allowNextExit();
       onGuardado?.(actualizado);
     } catch (err) {
       setErrorGeneral(
@@ -120,9 +143,16 @@ export function RegistrarVacunaScreen({
       return;
     }
 
+    if (restricciones?.bloqueadoPorDosisPreviaPendiente) {
+      setErrorGeneral(restricciones.mensajeBloqueo);
+      return;
+    }
+
     const validacion = vacunacionViewModel.validarFormularioAplicacion({
       fechaAplicacion,
       fechaNacimientoInfante: infanteActivo?.fechaNacimiento ?? '',
+      fechaMinimaDosisPrevia: restricciones?.fechaMinimaAplicacion,
+      fechaMaximaDosisSiguiente: restricciones?.fechaMaximaAplicacion,
     });
 
     if (!validacion.valido) {
@@ -150,7 +180,7 @@ export function RegistrarVacunaScreen({
       <AdsHeader
         title="Registrar vacuna"
         subtitle={infanteActivo ? `Expediente de ${infanteActivo.nombreCompleto}` : 'Dosis aplicada'}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -176,6 +206,19 @@ export function RegistrarVacunaScreen({
           <>
             <VacunaResumenCard vacuna={vacuna} />
 
+            {restricciones?.bloqueadoPorDosisPreviaPendiente ? (
+              <AdsNotice
+                variant="peach"
+                icon="alert"
+                title="Orden de dosis requerido"
+                body={
+                  restricciones.mensajeBloqueo ??
+                  'Debes registrar primero la dosis anterior de esta vacuna.'
+                }
+                testID="vacuna-bloqueo-dosis-previa"
+              />
+            ) : null}
+
             <VacunaFormFields
               fechaAplicacion={fechaAplicacion}
               onChangeFecha={(iso) => {
@@ -189,10 +232,12 @@ export function RegistrarVacunaScreen({
               observaciones={observaciones}
               onChangeObservaciones={setObservaciones}
               fechaNacimientoInfante={infanteActivo?.fechaNacimiento}
+              fechaMinimaPermitida={restricciones?.fechaMinimaAplicacion ?? undefined}
+              fechaMaximaPermitida={restricciones?.fechaMaximaAplicacion ?? undefined}
               advertenciaEdad={advertenciaEdad}
               errorFecha={errorFecha}
               errorGeneral={errorGeneral}
-              disabled={guardando}
+              disabled={guardando || Boolean(restricciones?.bloqueadoPorDosisPreviaPendiente)}
             />
 
             <View style={sharedStyles.buttonRow}>
@@ -200,7 +245,7 @@ export function RegistrarVacunaScreen({
                 title="Cancelar"
                 variant="secondary"
                 compact
-                onPress={onCancelar ?? onBack}
+                onPress={() => requestExit(onCancelar ?? onBack)}
                 disabled={guardando}
                 style={sharedStyles.flexBtn}
               />
@@ -210,6 +255,7 @@ export function RegistrarVacunaScreen({
                 leftIcon="check"
                 onPress={() => void manejarGuardar()}
                 loading={guardando}
+                disabled={Boolean(restricciones?.bloqueadoPorDosisPreviaPendiente)}
                 style={sharedStyles.flexBtn}
                 testID="vacuna-guardar-btn"
               />
@@ -234,6 +280,12 @@ export function RegistrarVacunaScreen({
         onConfirm={() => void ejecutarGuardado()}
         onCancel={() => setDialogoEdadTempranaVisible(false)}
         testID="vacuna-edad-temprana-dialog"
+      />
+
+      <UnsavedChangesDialog
+        visible={dialogVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
       />
     </KeyboardAvoidingView>
   );

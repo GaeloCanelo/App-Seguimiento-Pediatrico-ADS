@@ -14,6 +14,7 @@ import {
   formatearEdadRecomendada,
   formatearFechaClinica,
   useVacunacionViewModel,
+  vacunacionViewModel,
 } from '../../viewmodels/VacunacionViewModel';
 import { sharedStyles, VacunaResumenCard } from './vacunaShared';
 
@@ -93,6 +94,9 @@ export function DetalleVacunaScreen({
   }, [enLista, idRegistroVacuna, obtenerDetalle]);
 
   const aplicada = vacuna?.estado === 'Aplicada';
+  const restricciones = vacuna
+    ? vacunacionViewModel.obtenerRestriccionesOrdenDosis(vacuna, esquemaCompleto)
+    : null;
 
   return (
     <View style={[sharedStyles.root, { backgroundColor: colors.background }]}>
@@ -154,6 +158,16 @@ export function DetalleVacunaScreen({
                 title="Datos protegidos en el dispositivo"
                 body="El lugar de aplicación y las observaciones se almacenan cifrados localmente con AES-256."
               />
+            ) : restricciones?.bloqueadoPorDosisPreviaPendiente ? (
+              <AdsNotice
+                variant="amber"
+                icon="alert"
+                title="Requiere dosis previa"
+                body={
+                  restricciones.mensajeBloqueo ??
+                  'Debes registrar primero la dosis anterior de esta vacuna.'
+                }
+              />
             ) : (
               <AdsNotice
                 variant="peach"
@@ -174,8 +188,13 @@ export function DetalleVacunaScreen({
 
             {!aplicada && onRegistrar ? (
               <AdsButton
-                title="Registrar aplicación"
+                title={
+                  restricciones?.bloqueadoPorDosisPreviaPendiente
+                    ? `Registra primero la dosis ${restricciones.dosisPreviaPendienteNumero}`
+                    : 'Registrar aplicación'
+                }
                 leftIcon="check"
+                disabled={Boolean(restricciones?.bloqueadoPorDosisPreviaPendiente)}
                 onPress={() => onRegistrar(vacuna)}
                 testID="vacuna-ir-registrar-btn"
               />

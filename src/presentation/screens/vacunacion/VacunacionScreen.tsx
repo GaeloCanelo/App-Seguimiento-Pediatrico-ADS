@@ -8,10 +8,12 @@ import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { AnticipacionDias } from '../../../data/notifications/RecordatoriosManager';
 import { VacunaConRegistro } from '../../../domain/services/VacunacionService';
 import {
   AdsButton,
@@ -31,8 +33,15 @@ import {
   OPCIONES_ESTADO_VACUNA,
   OPCIONES_ETAPA_VACUNA,
   useVacunacionViewModel,
+  vacunacionViewModel,
 } from '../../viewmodels/VacunacionViewModel';
 import { sharedStyles, VacunaEstadoBadge } from './vacunaShared';
+
+const OPCIONES_ANTICIPACION: ReadonlyArray<{ dias: AnticipacionDias; etiqueta: string }> = [
+  { dias: 0, etiqueta: 'Mismo día' },
+  { dias: 3, etiqueta: '3 días antes' },
+  { dias: 7, etiqueta: '7 días antes' },
+];
 
 export interface VacunacionScreenProps {
   onSeleccionarVacuna?: (vacuna: VacunaConRegistro) => void;
@@ -50,6 +59,7 @@ export function VacunacionScreen({
   const { colors } = useAdsTheme();
   const {
     infanteActivo,
+    esquemaCompleto,
     dosisFiltradas,
     avance,
     etapaSeleccionada,
@@ -60,6 +70,11 @@ export function VacunacionScreen({
     cargando,
     error,
     recargar,
+    recordatorio,
+    recordatorioCargando,
+    errorRecordatorio,
+    alternarRecordatorio,
+    cambiarAnticipacionRecordatorio,
   } = useVacunacionViewModel();
 
   useOnScreenFocus(() => {
@@ -156,6 +171,61 @@ export function VacunacionScreen({
           />
         </AdsCard>
 
+        {/* Recordatorio local de próxima vacuna */}
+        <AdsCard style={styles.reminderCard} testID="vacuna-recordatorio-card">
+          <View style={styles.reminderHeader}>
+            <View style={[styles.reminderIconWrap, { backgroundColor: colors.soft }]}>
+              <AdsIcon name="calendar" size={18} color={colors.primary} />
+            </View>
+            <View style={styles.progressTitleWrap}>
+              <Text style={[AdsTypography.section, { color: colors.ink }]}>
+                Recordatorio de próxima vacuna
+              </Text>
+              <Text style={[AdsTypography.caption, { color: colors.muted }]}>
+                {recordatorio?.proximaVacuna
+                  ? `${recordatorio.proximaVacuna.vacuna.nombreVacuna} (Dosis ${recordatorio.proximaVacuna.vacuna.numeroDosis}) · Sugerida: ${formatearFechaClinica(recordatorio.proximaVacuna.fechaObjetivoIso)}`
+                  : 'No hay dosis pendientes por programar'}
+              </Text>
+            </View>
+            <Switch
+              value={Boolean(recordatorio?.habilitado)}
+              onValueChange={(valor) => void alternarRecordatorio(valor)}
+              disabled={recordatorioCargando || !recordatorio?.proximaVacuna}
+              trackColor={{ false: colors.border, true: colors.soft }}
+              thumbColor={recordatorio?.habilitado ? colors.primary : colors.muted}
+              accessibilityLabel="Activar recordatorio local de próxima vacuna"
+              testID="vacuna-recordatorio-switch"
+            />
+          </View>
+
+          {recordatorio?.habilitado && recordatorio.proximaVacuna ? (
+            <View style={styles.reminderOptionsWrap}>
+              <View style={styles.reminderChipRow}>
+                {OPCIONES_ANTICIPACION.map((opc) => (
+                  <AdsChip
+                    key={opc.dias}
+                    label={opc.etiqueta}
+                    selected={recordatorio.diasAntes === opc.dias}
+                    onPress={() => void cambiarAnticipacionRecordatorio(opc.dias)}
+                    testID={`vacuna-recordatorio-dias-${opc.dias}`}
+                  />
+                ))}
+              </View>
+              {recordatorio.fechaProgramadaIso ? (
+                <Text style={[AdsTypography.caption, { color: colors.primary }]}>
+                  Aviso programado para el {formatearFechaClinica(recordatorio.fechaProgramadaIso)} a las 09:00 h
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {errorRecordatorio ? (
+            <Text style={[AdsTypography.caption, { color: colors.danger }]}>
+              {errorRecordatorio}
+            </Text>
+          ) : null}
+        </AdsCard>
+
         {/* Chips de etapa */}
         <View style={styles.filterBlock}>
           <Text style={[AdsTypography.label, { color: colors.muted }]}>ETAPA DEL ESQUEMA</Text>
@@ -224,6 +294,12 @@ export function VacunacionScreen({
           <View style={styles.listGroup}>
             {dosisFiltradas.map((item) => {
               const aplicada = item.estado === 'Aplicada';
+              const restricciones = !aplicada
+                ? vacunacionViewModel.obtenerRestriccionesOrdenDosis(item, esquemaCompleto)
+                : null;
+              const bloqueadaPorDosisPrevia = Boolean(
+                restricciones?.bloqueadoPorDosisPreviaPendiente
+              );
               return (
                 <AdsCard
                   key={item.idRegistroVacuna}
@@ -271,10 +347,12 @@ export function VacunacionScreen({
                     <Text style={[AdsTypography.caption, { color: colors.muted, flex: 1 }]}>
                       {aplicada
                         ? `Aplicada el ${formatearFechaClinica(item.fechaAplicacion)}${item.lote ? ` · Lote ${item.lote}` : ''}`
+                        : bloqueadaPorDosisPrevia && restricciones?.dosisPreviaPendienteNumero
+                        ? `Requiere completar Dosis ${restricciones.dosisPreviaPendienteNumero} primero`
                         : 'Aún no registrada'}
                     </Text>
 
-                    {!aplicada && onRegistrarVacuna ? (
+                    {!aplicada && onRegistrarVacuna && !bloqueadaPorDosisPrevia ? (
                       <TouchableOpacity
                         onPress={(e) => {
                           e.stopPropagation?.();
@@ -287,6 +365,17 @@ export function VacunacionScreen({
                           Registrar
                         </Text>
                       </TouchableOpacity>
+                    ) : !aplicada && bloqueadaPorDosisPrevia ? (
+                      <View
+                        style={[
+                          styles.quickRegisterPill,
+                          { backgroundColor: colors.soft },
+                        ]}
+                      >
+                        <Text style={[AdsTypography.label, { color: colors.muted }]}>
+                          Requiere Dosis {restricciones?.dosisPreviaPendienteNumero}
+                        </Text>
+                      </View>
                     ) : (
                       <AdsIcon name="right" size={18} color={colors.muted} />
                     )}
@@ -320,6 +409,30 @@ const styles = StyleSheet.create({
   },
   progressCard: {
     gap: AdsSpacing.md,
+  },
+  reminderCard: {
+    gap: AdsSpacing.sm,
+  },
+  reminderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: AdsSpacing.sm,
+  },
+  reminderIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: AdsRadius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reminderOptionsWrap: {
+    gap: AdsSpacing.xs + 2,
+    paddingTop: AdsSpacing.xs,
+  },
+  reminderChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: AdsSpacing.xs + 2,
   },
   progressHeader: {
     flexDirection: 'row',

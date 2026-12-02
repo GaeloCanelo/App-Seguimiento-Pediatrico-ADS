@@ -93,6 +93,8 @@ export interface VacunaFormFieldsProps {
   observaciones: string;
   onChangeObservaciones: (texto: string) => void;
   fechaNacimientoInfante?: string;
+  fechaMinimaPermitida?: string;
+  fechaMaximaPermitida?: string;
   advertenciaEdad?: string | null;
   errorFecha?: string | null;
   errorGeneral?: string | null;
@@ -109,11 +111,23 @@ export function VacunaFormFields({
   observaciones,
   onChangeObservaciones,
   fechaNacimientoInfante,
+  fechaMinimaPermitida,
+  fechaMaximaPermitida,
   advertenciaEdad,
   errorFecha,
   errorGeneral,
   disabled = false,
 }: VacunaFormFieldsProps) {
+  const hoy = hoyIso();
+  const minDateResolved =
+    fechaMinimaPermitida && (!fechaNacimientoInfante || fechaMinimaPermitida > fechaNacimientoInfante)
+      ? fechaMinimaPermitida
+      : fechaNacimientoInfante;
+  const maxDateResolved =
+    fechaMaximaPermitida && fechaMaximaPermitida < hoy
+      ? fechaMaximaPermitida
+      : hoy;
+
   return (
     <>
       {errorGeneral ? (
@@ -136,10 +150,15 @@ export function VacunaFormFields({
           value={fechaAplicacion}
           onChange={onChangeFecha}
           required
-          minDate={fechaNacimientoInfante}
-          maxDate={hoyIso()}
+          minDate={minDateResolved}
+          maxDate={maxDateResolved}
           disabled={disabled}
           error={errorFecha}
+          helperText={
+            fechaMinimaPermitida || fechaMaximaPermitida
+              ? `Acotada por el orden cronológico de dosis (${fechaMinimaPermitida ?? 'nacimiento'} a ${maxDateResolved}).`
+              : undefined
+          }
           testID="vacuna-fecha-input"
         />
 

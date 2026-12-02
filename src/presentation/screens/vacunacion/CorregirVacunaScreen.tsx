@@ -15,6 +15,10 @@ import {
 } from 'react-native';
 import { VacunaConRegistro } from '../../../domain/services/VacunacionService';
 import { AdsButton, AdsCard, AdsDialog, AdsHeader } from '../../components';
+import {
+  UnsavedChangesDialog,
+  useUnsavedChangesGuard,
+} from '../../hooks/useUnsavedChangesGuard';
 import { useAdsTheme } from '../../theme/ThemeContext';
 import { AdsSpacing, AdsTypography } from '../../theme/tokens';
 import {
@@ -66,6 +70,23 @@ export function CorregirVacunaScreen({
   const [dialogoEliminarVisible, setDialogoEliminarVisible] = useState<boolean>(false);
   const [dialogoEdadTempranaVisible, setDialogoEdadTempranaVisible] = useState<boolean>(false);
 
+  const restricciones = vacuna
+    ? vacunacionViewModel.obtenerRestriccionesOrdenDosis(vacuna, esquemaCompleto)
+    : null;
+
+  const hayCambiosSinGuardar =
+    Boolean(vacuna) &&
+    (fechaAplicacion !== (vacuna?.fechaAplicacion ?? '') ||
+      lote !== (vacuna?.lote ?? '') ||
+      lugarAplicacion !== (vacuna?.lugarAplicacion ?? '') ||
+      observaciones !== (vacuna?.observaciones ?? ''));
+
+  const { dialogVisible, requestExit, confirmDiscard, cancelDiscard, allowNextExit } =
+    useUnsavedChangesGuard({
+      hasUnsavedChanges: hayCambiosSinGuardar,
+      isSaving: guardando,
+    });
+
   const advertenciaEdad = vacuna
     ? vacunacionViewModel.evaluarAdvertenciaEdadRecomendada({
         fechaAplicacion,
@@ -116,6 +137,7 @@ export function CorregirVacunaScreen({
         lugarAplicacion,
         observaciones,
       });
+      allowNextExit();
       onGuardado?.(actualizado);
     } catch (err) {
       setErrorGeneral(
@@ -132,6 +154,8 @@ export function CorregirVacunaScreen({
     const validacion = vacunacionViewModel.validarFormularioAplicacion({
       fechaAplicacion,
       fechaNacimientoInfante: infanteActivo?.fechaNacimiento ?? '',
+      fechaMinimaDosisPrevia: restricciones?.fechaMinimaAplicacion,
+      fechaMaximaDosisSiguiente: restricciones?.fechaMaximaAplicacion,
     });
 
     if (!validacion.valido) {
@@ -160,6 +184,7 @@ export function CorregirVacunaScreen({
 
     try {
       const revertido = await eliminarAplicacion(vacuna.idRegistroVacuna);
+      allowNextExit();
       onEliminado?.(revertido);
     } catch (err) {
       setErrorGeneral(
@@ -176,7 +201,7 @@ export function CorregirVacunaScreen({
       <AdsHeader
         title="Corregir vacuna"
         subtitle={infanteActivo ? infanteActivo.nombreCompleto : 'Editar registro'}
-        onBack={onBack}
+        onBack={onBack ? () => requestExit(onBack) : undefined}
       />
 
       <ScrollView
@@ -208,6 +233,8 @@ export function CorregirVacunaScreen({
               observaciones={observaciones}
               onChangeObservaciones={setObservaciones}
               fechaNacimientoInfante={infanteActivo?.fechaNacimiento}
+              fechaMinimaPermitida={restricciones?.fechaMinimaAplicacion ?? undefined}
+              fechaMaximaPermitida={restricciones?.fechaMaximaAplicacion ?? undefined}
               advertenciaEdad={advertenciaEdad}
               errorFecha={errorFecha}
               errorGeneral={errorGeneral}
@@ -219,7 +246,7 @@ export function CorregirVacunaScreen({
                 title="Cancelar"
                 variant="secondary"
                 compact
-                onPress={onCancelar ?? onBack}
+                onPress={() => requestExit(onCancelar ?? onBack)}
                 disabled={guardando}
                 style={sharedStyles.flexBtn}
               />
@@ -286,6 +313,12 @@ export function CorregirVacunaScreen({
         onConfirm={() => void ejecutarGuardado()}
         onCancel={() => setDialogoEdadTempranaVisible(false)}
         testID="vacuna-edad-temprana-dialog"
+      />
+
+      <UnsavedChangesDialog
+        visible={dialogVisible}
+        onConfirm={confirmDiscard}
+        onCancel={cancelDiscard}
       />
     </KeyboardAvoidingView>
   );

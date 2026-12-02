@@ -5,12 +5,19 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnticipacionDias } from '../../data/notifications/RecordatoriosManager';
 import { calcularEdadActual, EstadoVacuna, Infante } from '../../domain/models/types';
+import {
+  EstadoRecordatorioVacuna,
+  recordatorioVacunaService,
+} from '../../domain/services/RecordatorioVacunaService';
 import {
   AvanceEtapaVacuna,
   AvanceVacunacion,
   ETAPAS_VACUNACION,
   EtapaVacunacion,
+  evaluarRestriccionesOrdenDosis,
+  RestriccionesOrdenDosis,
   VacunaConRegistro,
   vacunacionService,
 } from '../../domain/services/VacunacionService';
@@ -83,19 +90,39 @@ export class VacunacionViewModel {
   public validarFormularioAplicacion(params: {
     fechaAplicacion: string;
     fechaNacimientoInfante: string;
+    fechaMinimaDosisPrevia?: string | null;
+    fechaMaximaDosisSiguiente?: string | null;
   }): { valido: boolean; errores: Record<string, string> } {
     const errores: Record<string, string> = {};
+    const fecha = params.fechaAplicacion.trim();
     const errorFecha = validacionService.validarFechaEvento(
-      params.fechaAplicacion.trim(),
+      fecha,
       params.fechaNacimientoInfante
     );
     if (errorFecha) {
       errores.fechaAplicacion = errorFecha;
+    } else if (
+      params.fechaMinimaDosisPrevia &&
+      fecha < params.fechaMinimaDosisPrevia.trim()
+    ) {
+      errores.fechaAplicacion = `No puede ser anterior a la dosis previa (${params.fechaMinimaDosisPrevia}).`;
+    } else if (
+      params.fechaMaximaDosisSiguiente &&
+      fecha > params.fechaMaximaDosisSiguiente.trim()
+    ) {
+      errores.fechaAplicacion = `No puede ser posterior a la dosis siguiente (${params.fechaMaximaDosisSiguiente}).`;
     }
     return {
       valido: Object.keys(errores).length === 0,
       errores,
     };
+  }
+
+  public obtenerRestriccionesOrdenDosis(
+    vacuna: VacunaConRegistro,
+    esquema: VacunaConRegistro[]
+  ): RestriccionesOrdenDosis {
+    return evaluarRestriccionesOrdenDosis(vacuna, esquema);
   }
 
   public evaluarAdvertenciaEdadRecomendada(params: {
@@ -152,6 +179,11 @@ export interface UseVacunacionViewModelResult {
   registrarAplicacion: (input: GuardarVacunaInput) => Promise<VacunaConRegistro>;
   corregirAplicacion: (input: GuardarVacunaInput) => Promise<VacunaConRegistro>;
   eliminarAplicacion: (idRegistroVacuna: number) => Promise<VacunaConRegistro>;
+  recordatorio: EstadoRecordatorioVacuna | null;
+  recordatorioCargando: boolean;
+  errorRecordatorio: string | null;
+  alternarRecordatorio: (habilitado: boolean) => Promise<void>;
+  cambiarAnticipacionRecordatorio: (dias: AnticipacionDias) => Promise<void>;
 }
 
 const AVANCE_VACIO: AvanceVacunacion = {
@@ -201,6 +233,9 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
   const [cargando, setCargando] = useState<boolean>(false);
   const [guardando, setGuardando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [recordatorio, setRecordatorio] = useState<EstadoRecordatorioVacuna | null>(null);
+  const [recordatorioCargando, setRecordatorioCargando] = useState<boolean>(false);
+  const [errorRecordatorio, setErrorRecordatorio] = useState<string | null>(null);
 
   const requestSeqRef = useRef<number>(0);
   const mountedRef = useRef<boolean>(true);
@@ -218,6 +253,8 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
     if (!infanteActivo) {
       setEsquemaCompleto([]);
       setAvance(AVANCE_VACIO);
+      setRecordatorio(null);
+      setErrorRecordatorio(null);
       setError(null);
       setCargando(false);
       return;
@@ -232,6 +269,18 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
       }
       setEsquemaCompleto(lista);
       setAvance(calcularAvanceVacunacionDesdeLista(lista));
+
+      try {
+        const estadoRec = await recordatorioVacunaService.sincronizarSiActivo(
+          infanteActivo,
+          lista
+        );
+        if (mountedRef.current && seq === requestSeqRef.current) {
+          setRecordatorio(estadoRec);
+        }
+      } catch {
+        // Un fallo en notificaciones no bloquea el esquema clínico.
+      }
     } catch (err) {
       if (!mountedRef.current || seq !== requestSeqRef.current) {
         return;
@@ -344,6 +393,76 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
     [sincronizarDespuesDeCambio]
   );
 
+  const alternarRecordatorio = useCallback(
+    async (habilitado: boolean) => {
+      if (!infanteActivo) {
+        return;
+      }
+      setRecordatorioCargando(true);
+      setErrorRecordatorio(null);
+      try {
+        const estado = habilitado
+          ? await recordatorioVacunaService.activarRecordatorio(
+              infanteActivo,
+              esquemaCompleto
+            )
+          : await recordatorioVacunaService.desactivarRecordatorio(
+              infanteActivo,
+              esquemaCompleto
+            );
+        if (mountedRef.current) {
+          setRecordatorio(estado);
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setErrorRecordatorio(
+            err instanceof Error
+              ? err.message
+              : 'No se pudo actualizar el recordatorio local.'
+          );
+        }
+      } finally {
+        if (mountedRef.current) {
+          setRecordatorioCargando(false);
+        }
+      }
+    },
+    [infanteActivo, esquemaCompleto]
+  );
+
+  const cambiarAnticipacionRecordatorio = useCallback(
+    async (dias: AnticipacionDias) => {
+      if (!infanteActivo) {
+        return;
+      }
+      setRecordatorioCargando(true);
+      setErrorRecordatorio(null);
+      try {
+        const estado = await recordatorioVacunaService.activarRecordatorio(
+          infanteActivo,
+          esquemaCompleto,
+          dias
+        );
+        if (mountedRef.current) {
+          setRecordatorio(estado);
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setErrorRecordatorio(
+            err instanceof Error
+              ? err.message
+              : 'No se pudo ajustar la anticipación del recordatorio.'
+          );
+        }
+      } finally {
+        if (mountedRef.current) {
+          setRecordatorioCargando(false);
+        }
+      }
+    },
+    [infanteActivo, esquemaCompleto]
+  );
+
   return {
     infanteActivo,
     esquemaCompleto,
@@ -362,5 +481,10 @@ export function useVacunacionViewModel(): UseVacunacionViewModelResult {
     registrarAplicacion,
     corregirAplicacion,
     eliminarAplicacion,
+    recordatorio,
+    recordatorioCargando,
+    errorRecordatorio,
+    alternarRecordatorio,
+    cambiarAnticipacionRecordatorio,
   };
 }

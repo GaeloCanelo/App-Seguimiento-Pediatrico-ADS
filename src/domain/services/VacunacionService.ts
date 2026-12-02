@@ -47,6 +47,59 @@ export interface AvanceVacunacion {
   porEtapa: Record<EtapaVacunacion, AvanceEtapaVacuna>;
 }
 
+export interface RestriccionesOrdenDosis {
+  bloqueadoPorDosisPreviaPendiente: boolean;
+  dosisPreviaPendienteNumero: number | null;
+  mensajeBloqueo: string | null;
+  fechaMinimaAplicacion: string | null;
+  fechaMaximaAplicacion: string | null;
+}
+
+export function evaluarRestriccionesOrdenDosis(
+  vacunaActual: VacunaConRegistro,
+  esquema: VacunaConRegistro[]
+): RestriccionesOrdenDosis {
+  const dosisMismaVacuna = esquema
+    .filter((item) => item.nombreVacuna === vacunaActual.nombreVacuna)
+    .sort((a, b) => a.numeroDosis - b.numeroDosis);
+
+  const anteriores = dosisMismaVacuna.filter(
+    (item) => item.numeroDosis < vacunaActual.numeroDosis
+  );
+  const prevInmediata = anteriores.length > 0 ? anteriores[anteriores.length - 1] : null;
+  const primeraPendientePrevia = anteriores.find((item) => item.estado !== 'Aplicada') ?? null;
+
+  const siguientesAplicadas = dosisMismaVacuna.filter(
+    (item) =>
+      item.numeroDosis > vacunaActual.numeroDosis &&
+      item.estado === 'Aplicada' &&
+      Boolean(item.fechaAplicacion)
+  );
+  const nextAplicada = siguientesAplicadas.length > 0 ? siguientesAplicadas[0] : null;
+
+  const bloqueadoPorDosisPreviaPendiente =
+    vacunaActual.estado !== 'Aplicada' && primeraPendientePrevia !== null;
+
+  const mensajeBloqueo = bloqueadoPorDosisPreviaPendiente && primeraPendientePrevia
+    ? `Primero debes registrar la dosis ${primeraPendientePrevia.numeroDosis} de ${vacunaActual.nombreVacuna} antes de registrar la dosis ${vacunaActual.numeroDosis}.`
+    : null;
+
+  const fechaMinimaAplicacion =
+    prevInmediata && prevInmediata.estado === 'Aplicada' && prevInmediata.fechaAplicacion
+      ? prevInmediata.fechaAplicacion
+      : null;
+
+  const fechaMaximaAplicacion = nextAplicada?.fechaAplicacion ?? null;
+
+  return {
+    bloqueadoPorDosisPreviaPendiente,
+    dosisPreviaPendienteNumero: primeraPendientePrevia?.numeroDosis ?? null,
+    mensajeBloqueo,
+    fechaMinimaAplicacion,
+    fechaMaximaAplicacion,
+  };
+}
+
 export class VacunacionService {
   constructor(
     private readonly vacunas: VacunaRepository = vacunaRepository,
@@ -111,6 +164,53 @@ export class VacunacionService {
         throw new Error(errorFecha);
       }
 
+      const esquemaInfante = await this.vacunas.listarPorInfante(
+        actual.idInfante,
+        undefined,
+        db
+      );
+      const dosisMismaVacuna = esquemaInfante
+        .filter((item) => item.nombreVacuna === actual.nombreVacuna)
+        .sort((a, b) => a.numeroDosis - b.numeroDosis);
+
+      const anteriores = dosisMismaVacuna.filter(
+        (item) => item.numeroDosis < actual.numeroDosis
+      );
+      const pendientePrevia = anteriores.find((item) => item.estado !== 'Aplicada');
+      if (pendientePrevia) {
+        throw new Error(
+          `Primero debes registrar la dosis ${pendientePrevia.numeroDosis} de ${actual.nombreVacuna} antes de registrar la dosis ${actual.numeroDosis}.`
+        );
+      }
+
+      const prevInmediata =
+        anteriores.length > 0 ? anteriores[anteriores.length - 1] : null;
+      if (
+        prevInmediata &&
+        prevInmediata.estado === 'Aplicada' &&
+        prevInmediata.fechaAplicacion &&
+        fechaLimpia < prevInmediata.fechaAplicacion
+      ) {
+        throw new Error(
+          `La fecha de la dosis ${actual.numeroDosis} de ${actual.nombreVacuna} (${fechaLimpia}) no puede ser anterior a la dosis ${prevInmediata.numeroDosis} (${prevInmediata.fechaAplicacion}).`
+        );
+      }
+
+      const siguienteAplicada = dosisMismaVacuna.find(
+        (item) =>
+          item.numeroDosis > actual.numeroDosis &&
+          item.estado === 'Aplicada' &&
+          Boolean(item.fechaAplicacion)
+      );
+      if (
+        siguienteAplicada?.fechaAplicacion &&
+        fechaLimpia > siguienteAplicada.fechaAplicacion
+      ) {
+        throw new Error(
+          `La fecha de la dosis ${actual.numeroDosis} de ${actual.nombreVacuna} (${fechaLimpia}) no puede ser posterior a la dosis ${siguienteAplicada.numeroDosis} (${siguienteAplicada.fechaAplicacion}).`
+        );
+      }
+
       const payload = {
         fechaAplicacion: fechaLimpia,
         lote: params.lote,
@@ -155,7 +255,34 @@ export class VacunacionService {
   }
 
   public async eliminarAplicacion(idRegistroVacuna: number): Promise<VacunaConRegistro> {
-    return this.vacunas.eliminarAplicacion(idRegistroVacuna);
+    return DatabaseManager.obtenerInstancia().ejecutarEnTransaccion(async (db) => {
+      const actual = await this.vacunas.obtenerPorRegistroId(idRegistroVacuna, db);
+      if (!actual) {
+        throw new Error('No se encontró el registro de vacunación a revertir.');
+      }
+
+      const esquemaInfante = await this.vacunas.listarPorInfante(
+        actual.idInfante,
+        undefined,
+        db
+      );
+      const siguienteAplicada = esquemaInfante
+        .filter(
+          (item) =>
+            item.nombreVacuna === actual.nombreVacuna &&
+            item.numeroDosis > actual.numeroDosis &&
+            item.estado === 'Aplicada'
+        )
+        .sort((a, b) => a.numeroDosis - b.numeroDosis)[0];
+
+      if (siguienteAplicada) {
+        throw new Error(
+          `No puedes revertir la dosis ${actual.numeroDosis} de ${actual.nombreVacuna} mientras la dosis ${siguienteAplicada.numeroDosis} siga marcada como Aplicada.`
+        );
+      }
+
+      return this.vacunas.eliminarAplicacion(idRegistroVacuna, db);
+    });
   }
 
   public async calcularAvance(idInfante: number): Promise<AvanceVacunacion> {
